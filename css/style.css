@@ -3481,3 +3481,17 @@ img, svg, canvas, video, table { max-width: 100%; }
 .kh-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
 .kh-presets .kh-opt { width: 100%; padding: 10px 4px; font-size: .74rem; }
 @media (max-width: 340px) { .kh-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wardnote {
+  position: fixed; z-index: 145; inset-inline: 12px; bottom: calc(var(--tabs-h) + 18px);
+  max-width: 420px; margin-inline: auto;
+  background: var(--surface); border: 1px solid var(--brass-400); border-radius: 3px;
+  box-shadow: var(--sh-2); padding: 13px 15px 12px;
+  animation: wardnote-in 320ms var(--ease) both;
+}
+@keyframes wardnote-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wardnote { animation: none; } }
+.wardnote::after { content: ''; position: absolute; inset: 4px; pointer-events: none; border: 1px solid var(--line); opacity: .45; border-radius: 2px; }
+.wardnote__k { font-family: var(--f-ui); font-size: .62rem; letter-spacing: .14em; color: var(--brass-700); margin: 0 0 5px; }
+[data-mode="dark"] .wardnote__k { color: var(--brass-300); }
+.wardnote__t { font-family: var(--f-body); font-size: .9rem; color: var(--text); margin: 0; }
+.wardnote__row { display: flex; gap: 8px; margin-top: 10px; }

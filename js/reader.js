@@ -330,6 +330,22 @@ window.App = window.App || {};
         if (b) b.remove();
       }
       Q.toast('تمّ ورد النهارده · اليوم ' + ar(ward.day));
+      // the notice he asked for: it says the day is closed, in the app's own hand
+      var old = document.querySelector('.wardnote');
+      if (old) old.remove();
+      var note = document.createElement('div');
+      note.className = 'wardnote';
+      note.setAttribute('role', 'status');
+      note.innerHTML = '<p class="wardnote__k">تمّ ورد النهارده</p>' +
+        '<p class="wardnote__t">اليوم ' + ar(ward.day) + ' من ' + ar(ward.days) + ' · ' + ar(ward.ayat) + ' آية' +
+        (ward.pages ? ' · ' + ar(ward.pages) + ' صفحات' : '') + '</p>' +
+        '<div class="wardnote__row"><a class="btn btn--sm btn--primary" href="#/khatma">شوف الختمة</a>' +
+        '<button class="btn btn--sm btn--ghost" type="button" data-wardnote-x>تمام</button></div>';
+      document.body.appendChild(note);
+      var kill = setTimeout(function () { if (note.parentNode) note.remove(); }, 9000);
+      note.addEventListener('click', function (e) {
+        if (e.target.closest('[data-wardnote-x]') || e.target === note) { clearTimeout(kill); note.remove(); }
+      });
     }
     main.addEventListener('click', function (e) {
       if (e.target.closest('[data-ward-done]')) { markWardDone(); return; }
