@@ -75,7 +75,7 @@ window.App = window.App || {};
     function paint() {
       clearLit();
       var st = steps[i];
-      var t = document.querySelector(st.sel);
+      var t = st.sel ? document.querySelector(st.sel) : null;
       if (t) {
         t.classList.add('tour-lit');
         var r = t.getBoundingClientRect();
@@ -311,6 +311,97 @@ window.App = window.App || {};
     Q.observeReveal(main);
   };
 
+  /* ---------------- the illustrated guide ----------------
+     Every control a new reader meets gets a small demonstration that shows
+     the action happening: a drawn hand taps the control, the control answers.
+     Nothing here is a screenshot; it is the app's own vocabulary, moving. */
+  var DEMOS = [
+    {
+      id: 'modes', title: 'أوضاع العرض', note: 'المصحف للقراءة وحدها، ومع التفسير يجيب التفسير جنب الآية.',
+      stage:
+        '<div class="m-seg"><span class="m-b is-on" data-b="1">المصحف</span><span class="m-b" data-b="2">مع التفسير</span><i class="demo__tap" style="--tx:30%"></i></div>' +
+        '<div class="m-page"><div class="m-ayat"><i></i><i></i><i></i></div>' +
+        '<div class="m-tafsir"><b></b><u></u><u></u></div></div>' +
+        ''
+    },
+    {
+      id: 'rosette', title: 'رقم الآية', note: 'دوس على الوردة اللي جوه رقم الآية تفتح التلاوة والحفظ والملاحظة والتفسير والمشاركة.',
+      stage:
+        '<div class="m-rose"><span></span><b>٧</b><i class="demo__tap"></i></div>' +
+        '<div class="m-panel"><i></i><i></i><i></i></div>' +
+        ''
+    },
+    {
+      id: 'play', title: 'التلاوة', note: 'زر التشغيل يقرأ من الآية اللي أنت عندها، ويعلّمها، ويكمّل لوحده.',
+      stage:
+        '<div class="m-player"><span class="m-play">' + '\u25B6' + '<i class="demo__tap"></i></span><span class="m-wave"><i></i><i></i><i></i><i></i><i></i></span></div>' +
+        '<div class="m-line"><i></i><i></i><i class="m-lit"></i></div>' +
+        ''
+    },
+    {
+      id: 'tajweed', title: 'التجويد', note: 'تلوين أحكام التجويد من مصدر مجوّد، وكل لون له معناه في دليل الألوان.',
+      stage:
+        '<div class="m-tj"><span class="t1">قَالَ</span> <span class="t2">رَبِّ</span> <span class="t3">ٱلْعَٰلَمِينَ</span><i class="demo__tap"></i></div>' +
+        '<div class="m-tjkey"><i class="k1"></i><i class="k2"></i><i class="k3"></i></div>' +
+        ''
+    },
+    {
+      id: 'size', title: 'حجم الخط', note: 'A+ يكبير خط المصحف و A− يصغّره، والمقاس بيتحفظ لك.',
+      stage:
+        '<div class="m-size"><span class="m-aa">A+<i class="demo__tap"></i></span><div class="m-para"><i></i><i></i><i></i></div></div>' +
+        ''
+    },
+    {
+      id: 'save', title: 'الحفظ', note: 'احفظ الآية من الوردة، وتلاقيها في المحفوظات على الرئيسية.',
+      stage:
+        '<div class="m-save"><span class="m-bm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 4h10v16l-5-3.6L7 20z"/></svg></span>' +
+        '<span class="m-ping"></span><i class="demo__tap"></i></div>' +
+        ''
+    },
+    {
+      id: 'search', title: 'البحث', note: 'اكتب كلمة، والبحث يجيب الآية من نص المصحف نفسه.',
+      stage:
+        '<div class="m-field"><span class="m-typed">رحمة</span><i class="m-caret"></i><i class="demo__tap"></i></div>' +
+        '<div class="m-hit"><b></b><i></i></div>' +
+        ''
+    },
+    {
+      id: 'theme', title: 'المظهر', note: 'نهاري، ورقي دافئ، ليلي، وتباين عالٍ. الاختيار بيتحفظ.',
+      stage:
+        '<div class="m-themes"><span class="m-sw s1"></span><span class="m-sw s2"></span><span class="m-sw s3"></span><span class="m-sw s4"></span><i class="demo__tap" style="--tx:62%"></i></div>' +
+        ''
+    }
+  ];
+
+  A.viewGuide = function () {
+    A.bar({ title: 'دليل الاستخدام', sub: 'كل زر ووظيفته', back: '#/' });
+    A.tabs('home');
+    document.getElementById('hero').hidden = true;
+    var main = document.getElementById('main');
+    main.classList.remove('no-top');
+    main.innerHTML =
+      '<div class="phead"><p class="phead__kick">دليل مصوّر</p><h2 class="phead__t">إزاي تستخدم المصحف</h2>' +
+      '<p class="hint">كل زر هنا بيتحرك قدامك ويوريك اللي بيعمله. الشرح مرة واحدة، وتقدر ترجع له من الإعدادات في أي وقت.</p></div>' +
+      '<div class="demos">' +
+      DEMOS.map(function (d) {
+        return '<figure class="demo" data-demo="' + d.id + '"><div class="demo__stage">' + d.stage + '</div>' +
+          '<figcaption><b>' + esc(d.title) + '</b><small>' + esc(d.note) + '</small></figcaption></figure>';
+      }).join('') +
+      '</div>' +
+      '<div class="demo__foot"><a class="btn btn--primary btn--block" href="#/s/1">افتح المصحف وابدأ</a></div>' +
+      A.footer();
+    // the demonstrations only run while they are on screen
+    var figs = main.querySelectorAll('.demo');
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { en.target.classList.toggle('is-live', en.isIntersecting); });
+      }, { rootMargin: '0px 0px -10% 0px', threshold: 0.25 });
+      for (var i = 0; i < figs.length; i++) io.observe(figs[i]);
+    } else {
+      for (var j = 0; j < figs.length; j++) figs[j].classList.add('is-live');
+    }
+  };
+
   /* ---------------- index (surah + juz) ---------------- */
 
   A.viewIndex = async function (tab) {
@@ -497,6 +588,8 @@ window.App = window.App || {};
       (meta.tafsirSources || []).map(function (t) {
         return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
       }).join('') + '</select></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>دليل الاستخدام</b><small>كل زر ووظيفته، مشروح بالحركة</small></div>' +
+      '<a class="btn btn--sm" href="#/guide">افتح الدليل</a></div>' +
       '<div class="set-row"><div class="set-row__t"><b>القارئ</b><small>للتلاوة الصوتية</small></div>' +
       '<select data-reciter aria-label="القارئ">' +
       Q.reciters.map(function (r) {
