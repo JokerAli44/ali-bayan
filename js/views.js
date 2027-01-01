@@ -444,8 +444,8 @@ window.App = window.App || {};
       }).join('') + '</select></div>' +
       '<div class="set-row"><div class="set-row__t"><b>القارئ</b><small>للتلاوة الصوتية</small></div>' +
       '<select data-reciter aria-label="القارئ">' +
-      (meta.reciters || []).map(function (r) {
-        return '<option value="' + r.id + '"' + (s.reciter === r.id ? ' selected' : '') + '>' + esc(r.label) + '</option>';
+      Q.reciters.map(function (r) {
+        return '<option value="' + r.id + '"' + (Q.reciterDef(s.reciter).id === r.id ? ' selected' : '') + '>' + esc(r.label) + '</option>';
       }).join('') + '</select></div>' +
       '<div class="preview-q" id="qPreview">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
   };

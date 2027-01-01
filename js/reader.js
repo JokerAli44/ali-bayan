@@ -285,6 +285,11 @@ window.App = window.App || {};
       if (b.dataset.barAct === 'settings') A.openSettingsSheet();
     };
 
+    // when the recitation crosses into the next surah, the page turns with it
+    A.audioFollow = function (s) {
+      if (s !== n) location.hash = '#/s/' + s + '/1';
+    };
+
     Q.audio.onChange = function (cur, playing) {
       $$('.ayah.is-playing').forEach(function (el) { el.classList.remove('is-playing'); });
       if (!cur || cur.s !== n) return;

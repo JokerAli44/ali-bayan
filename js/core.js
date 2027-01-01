@@ -67,7 +67,7 @@ window.Q = (function () {
       size: Number(store('q.size', '1')) || 1,
       mode: store('q.mode', 'mushaf'),
       tafsir: store('q.tafsir', 'muyassar'),
-      reciter: store('q.reciter', 'ar.alafasy'),
+      reciter: store('q.reciter', 'shuraim'),
       style: store('q.style', 'uthmani'),
       tajweed: (store('q.tajweed', '0') === '1' || store('q.tajweed', 'false') === 'true' ? true : (store('q.tajweed', '0') === 'true'))
     },
@@ -414,6 +414,41 @@ window.Q = (function () {
     if (e.key === 'Escape' && sheetOpen) closeSheet();
   });
 
+  /* ---------------- recitations ----------------
+     Every entry below was checked against the source that serves it: a real
+     per-ayah file for this surah range, not a guessed path. The everyayah
+     archive is addressed by surah+ayah (SSSAAA); the islamic.network CDN is
+     addressed by the running ayah number, so those two keep separate builders. */
+  var RECITERS = [
+    { id: 'shuraim',    label: 'سعود الشريم',            dir: 'Saood_ash-Shuraym_128kbps' },
+    { id: 'dossari',    label: 'ياسر الدوسري',           dir: 'Yasser_Ad-Dussary_128kbps' },
+    { id: 'sudais',     label: 'عبد الرحمن السديس',      dir: 'Abdurrahmaan_As-Sudais_192kbps' },
+    { id: 'alafasy',    label: 'مشاري العفاسي',          dir: 'Alafasy_128kbps' },
+    { id: 'maher',      label: 'ماهر المعيقلي',          dir: 'MaherAlMuaiqly128kbps' },
+    { id: 'abdulbasit', label: 'عبد الباسط عبد الصمد',   dir: 'Abdul_Basit_Murattal_192kbps' },
+    { id: 'minshawi',   label: 'محمد صديق المنشاوي',     dir: 'Minshawy_Murattal_128kbps' },
+    { id: 'husary',     label: 'محمود خليل الحصري',      dir: 'Husary_128kbps' },
+    { id: 'ayyoub',     label: 'محمد أيوب',              dir: 'Muhammad_Ayyoub_128kbps' },
+    { id: 'shaatree',   label: 'أبو بكر الشاطري',        dir: 'Abu_Bakr_Ash-Shaatree_128kbps' },
+    { id: 'jibreel',    label: 'محمد جبريل',             dir: 'Muhammad_Jibreel_128kbps' },
+    { id: 'rifai',      label: 'هاني الرفاعي',           dir: 'Hani_Rifai_192kbps' },
+    { id: 'ajamy',      label: 'أحمد بن علي العجمي',     islamic: 'ar.ahmedajamy' },
+    { id: 'hudhaify',   label: 'علي بن عبد الرحمن الحذيفي', islamic: 'ar.hudhaify' }
+  ];
+  var LEGACY = {
+    'ar.saoodshuraym': 'shuraim', 'ar.abdurrahmaansudais': 'sudais', 'ar.alafasy': 'alafasy',
+    'ar.mahermuaiqly': 'maher', 'ar.abdulbasitmurattal': 'abdulbasit', 'ar.husary': 'husary',
+    'ar.husarymujawwad': 'husary', 'ar.minshawi': 'minshawi', 'ar.minshawimujawwad': 'minshawi',
+    'ar.muhammadayyoub': 'ayyoub', 'ar.shaatree': 'shaatree', 'ar.muhammadjibreel': 'jibreel',
+    'ar.hanirifai': 'rifai', 'ar.ahmedajamy': 'ajamy', 'ar.hudhaify': 'hudhaify'
+  };
+  function pad3(n) { return ('00' + n).slice(-3); }
+  function reciterDef(id) {
+    id = LEGACY[id] || id;
+    for (var i = 0; i < RECITERS.length; i++) if (RECITERS[i].id === id) return RECITERS[i];
+    return RECITERS[0];
+  }
+
   /* ---------------- audio ---------------- */
 
   var audioEl = document.getElementById('audio');
@@ -422,7 +457,9 @@ window.Q = (function () {
     playing: false,
     onChange: null,
     url: function (s, a) {
-      return 'https://cdn.islamic.network/quran/audio/128/' + state.settings.reciter + '/' + (offset(s) + a) + '.mp3';
+      var r = reciterDef(state.settings.reciter);
+      if (r.islamic) return 'https://cdn.islamic.network/quran/audio/128/' + r.islamic + '/' + (offset(s) + a) + '.mp3';
+      return 'https://everyayah.com/data/' + r.dir + '/' + pad3(s) + pad3(a) + '.mp3';
     },
     play: function (s, a) {
       audio.cur = { s: s, a: a };
@@ -468,15 +505,21 @@ window.Q = (function () {
     }
   };
   function reciterLabel() {
-    var list = (state.meta && state.meta.reciters) || [];
-    for (var i = 0; i < list.length; i++) if (list[i].id === state.settings.reciter) return list[i].label;
-    return '';
+    return reciterDef(state.settings.reciter).label;
   }
   audioEl.addEventListener('ended', function () {
     if (!audio.cur) return;
     var m = surahMeta(audio.cur.s);
-    if (audio.cur.a < m.verses) audio.play(audio.cur.s, audio.cur.a + 1);
-    else { audio.playing = false; audio.render(); }
+    if (audio.cur.a < m.verses) { audio.play(audio.cur.s, audio.cur.a + 1); return; }
+    // the recitation rolls on into the next surah, the way a recording would
+    if (audio.cur.s < 114) {
+      var ns = audio.cur.s + 1;
+      audio.play(ns, 1);
+      if (window.App && window.App.audioFollow) window.App.audioFollow(ns);
+      return;
+    }
+    audio.playing = false;
+    audio.render();
   });
   audioEl.addEventListener('pause', function () { audio.playing = false; audio.render(); });
   audioEl.addEventListener('play', function () { audio.playing = true; audio.render(); });
@@ -1016,7 +1059,7 @@ window.Q = (function () {
     notesCount: notesCount, setLast: setLast,
     icons: I, toast: toast, openSheet: openSheet, closeSheet: closeSheet, binDrop: binDrop,
     audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
-    observeReveal: observeReveal, reciterLabel: reciterLabel,
+    observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
     STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,
