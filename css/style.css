@@ -3011,3 +3011,26 @@ img, svg, canvas, video, table { max-width: 100%; }
 .acts__r:hover { background: var(--surface-2); }
 .acts__r:active { background: var(--mark); }
 .acts__r:last-child { border-bottom: 0; }
+
+/* --- 10. first-run guidance: a ruled note that points at the control ---- */
+.tour {
+  position: fixed; inset-inline: 12px; bottom: calc(var(--tabs-h) + 16px);
+  z-index: 130; max-width: var(--maxw); margin-inline: auto;
+}
+.tour__in {
+  background: var(--surface); border: 1px solid var(--brass-400);
+  box-shadow: var(--sh-3); padding: 13px 16px 12px; border-radius: 3px;
+  position: relative;
+}
+.tour__in::after {
+  content: ''; position: absolute; inset: 4px; pointer-events: none;
+  border: 1px solid var(--line-strong); opacity: .5; border-radius: 2px;
+}
+.tour__head { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.tour__k { font-family: var(--f-ui); font-size: .6rem; letter-spacing: .16em; color: var(--brass); white-space: nowrap; }
+.tour__rule { flex: 1; height: 1px; background: var(--line-strong); opacity: .7; }
+.tour__bead { width: 5px; height: 5px; background: var(--brass); transform: rotate(45deg); flex: none; }
+.tour__t { font-family: var(--f-body); font-size: .92rem; line-height: 1.75; margin: 0 0 10px; color: var(--text); }
+.tour__row { display: flex; gap: 8px; align-items: center; }
+.tour-lit { outline: 2px solid var(--brass-500); outline-offset: 3px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .tour-lit { transition: none; } }

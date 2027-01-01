@@ -49,6 +49,61 @@ window.App = window.App || {};
       '<a class="btn" href="#/">الرئيسية</a></div></div>';
   };
 
+  /* ---------------- first-run guidance ----------------
+     The app explains its own controls in place, once, the way a printed
+     manual would: a small ruled note under the button it is talking about,
+     the button itself outlined in brass, and nothing else dimmed. */
+  A.tour = function (key, steps) {
+    try { if (localStorage.getItem('q.tour.' + key) === '1') return false; } catch (e) { return false; }
+    if (!steps || !steps.length) return false;
+    var i = 0;
+    var root = document.createElement('div');
+    root.className = 'tour';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-label', 'شرح الأزرار');
+    document.body.appendChild(root);
+
+    function clearLit() {
+      var lit = document.querySelectorAll('.tour-lit');
+      for (var k = 0; k < lit.length; k++) lit[k].classList.remove('tour-lit');
+    }
+    function finish() {
+      clearLit();
+      root.remove();
+      try { localStorage.setItem('q.tour.' + key, '1'); } catch (e) {}
+    }
+    function paint() {
+      clearLit();
+      var st = steps[i];
+      var t = document.querySelector(st.sel);
+      if (t) {
+        t.classList.add('tour-lit');
+        var r = t.getBoundingClientRect();
+        if (r.top < 90 || r.bottom > window.innerHeight - 190) {
+          try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { t.scrollIntoView(); }
+        }
+      }
+      root.innerHTML = '<div class="tour__in">' +
+        '<div class="tour__head"><span class="tour__k">شرح ' + ar(i + 1) + ' من ' + ar(steps.length) + '</span>' +
+        '<i class="tour__rule"></i><i class="tour__bead"></i></div>' +
+        '<p class="tour__t">' + st.text + '</p>' +
+        '<div class="tour__row"><button class="btn btn--sm btn--primary" type="button" data-tour="next">' +
+        (i === steps.length - 1 ? 'تمام' : 'التالي') + '</button>' +
+        '<button class="btn btn--sm btn--ghost" type="button" data-tour="skip">تخطّي الشرح</button></div>' +
+        '</div>';
+    }
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tour]');
+      if (!b) return;
+      if (b.dataset.tour === 'skip') { finish(); return; }
+      if (i === steps.length - 1) { finish(); return; }
+      i++;
+      paint();
+    });
+    paint();
+    return true;
+  };
+
   A.skeleton = function (rows) {
     var h = '';
     for (var i = 0; i < (rows || 3); i++) h += '<div class="skel" style="width:' + (90 - i * 15) + '%"></div>';

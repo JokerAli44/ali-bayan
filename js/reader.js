@@ -305,6 +305,15 @@ window.App = window.App || {};
 
     observe(n, meta.verses);
     Q.observeReveal(main);
+
+    // first visit only: the controls explain themselves where they stand
+    setTimeout(function () {
+      if (A.tour) A.tour('reader', [
+        { sel: '.tools .seg', text: 'دي أوضاع الصفحة: «المصحف» للقراءة وحدها، و«مع التفسير» يجيب تفسير الآية جنبها.' },
+        { sel: '.ayat .amark', text: 'رقم الآية اللي جوه الوردة: دوس عليه تفتح التلاوة والحفظ والملاحظة والتفسير والمشاركة.' },
+        { sel: '[data-bar-act="play-surah"]', text: 'وده زر التلاوة: يقرأ من الآية اللي أنت عندها، ويعلّم الآية، ويكمّل لوحده.' }
+      ]);
+    }, 900);
     // the sheet lifts and the gutter shadow slides with the finger, not after it
     readerState.pageTurn = bindPageTurn(pageEl);
     placeMargins(pageEl);
