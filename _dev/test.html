@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<style>
+body{font:13px/1.5 monospace;margin:0;padding:10px;background:#fff;color:#111}
+h1{font-size:14px;margin:0 0 8px}
+li{margin:1px 0}
+.ok{color:#0a7a3d}.bad{color:#b00020;font-weight:bold}
+iframe{position:fixed;left:-9999px;width:390px;height:800px}
+</style>
+<h1 id="h">running…</h1>
+<ol id="out"></ol>
+<iframe id="f" src="/"></iframe>
+<script>
+var rows = [], fails = 0;
+function t(name, fn) {
+  var r;
+  try { r = fn(); } catch (e) { r = 'THREW ' + e.message; }
+  if (r === true) rows.push([name, true, '']);
+  else { fails++; rows.push([name, false, String(r)]); }
+}
+function eq(name, a, b) { t(name, function () { return a === b ? true : 'got ' + JSON.stringify(a) + ' want ' + JSON.stringify(b); }); }
+
+var f = document.getElementById('f');
+f.addEventListener('load', function () {
+  setTimeout(run, 2500);
+});
+
+async function run() {
+  var W = f.contentWindow, Q = W.Q, A = W.App;
+  try { await Q.getMeta(); } catch (e) {}
+
+  // 1. data integrity
+  var s2 = await Q.getSurah(2);
+  eq('surah 2 has 286 ayat', s2.verses.length, 286);
+  t('muyassar tiles all 286 ayat', function () {
+    var cover = {}, g = s2.tafsirs.muyassar;
+    g.forEach(function (x) { for (var a = x.from; a <= x.to; a++) cover[a] = 1; });
+    for (var a = 1; a <= 286; a++) if (!cover[a]) return 'gap at ' + a;
+    return true;
+  });
+  t('saadi tiles all 286 ayat', function () {
+    var cover = {}, g = s2.tafsirs.saadi;
+    g.forEach(function (x) { for (var a = x.from; a <= x.to; a++) cover[a] = 1; });
+    for (var a = 1; a <= 286; a++) if (!cover[a]) return 'gap at ' + a;
+    return true;
+  });
+  t('2:255 text matches the source wording', function () {
+    var n = Q.norm(s2.verses[254].text);
+    var want = Q.norm('اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَىُّ الْقَيُّومُ');
+    return n.indexOf(want) === 0 ? true : n.slice(0, 60);
+  });
+  t('no html tags in any tafsir text of surah 2', function () {
+    var bad = [];
+    ['muyassar', 'saadi'].forEach(function (k) {
+      s2.tafsirs[k].forEach(function (g) { if (g.text.indexOf('<') !== -1) bad.push(k + ' ' + g.from); });
+    });
+    return bad.length ? bad.slice(0, 3).join(',') : true;
+  });
+
+  // 2. bookmarks
+  var before = Q.isSaved(2, 255);
+  Q.toggleSave(2, 255);
+  eq('toggleSave sets bookmark', Q.isSaved(2, 255), !before);
+  eq('bookmark persisted to localStorage', JSON.parse(W.localStorage.getItem('q.bookmarks')).some(function (b) { return b.s === 2 && b.a === 255; }), !before);
+  Q.toggleSave(2, 255);
+  eq('toggleSave clears bookmark', Q.isSaved(2, 255), before);
+
+  // 3. notes
+  Q.saveNote(2, 255, 'خاطرة اختبار');
+  eq('note saved', (Q.noteOf(2, 255) || {}).text, 'خاطرة اختبار');
+  Q.saveNote(2, 255, '');
+  eq('empty note removes it', Q.noteOf(2, 255), null);
+
+  // 4. settings persistence
+  Q.setTheme('night');
+  eq('theme persisted', W.localStorage.getItem('q.theme'), 'night');
+  eq('theme applied to <html>', W.document.documentElement.dataset.theme, 'night');
+  eq('night sets dark mode', W.document.documentElement.dataset.mode, 'dark');
+  Q.setTheme('warm');
+  eq('warm theme applied', W.document.documentElement.dataset.theme, 'warm');
+  eq('warm keeps light mode', W.document.documentElement.dataset.mode, 'light');
+  Q.setOrnament('simple');
+  eq('ornament persisted', W.localStorage.getItem('q.ornament'), 'simple');
+  eq('ornament applied', W.document.documentElement.dataset.orn, 'simple');
+  Q.setOrnament('rich');
+  Q.setFrame(false);
+  eq('frame persisted', W.localStorage.getItem('q.frame'), '0');
+  eq('frame applied', W.document.documentElement.dataset.frame, 'off');
+  Q.setFrame(true);
+  Q.setTheme('day');
+  var sz0 = Q.state.settings.size;
+  Q.stepSize(1);
+  t('font size steps up', function () { return Q.state.settings.size > sz0 || 'size ' + Q.state.settings.size; });
+  Q.stepSize(-1);
+  Q.setSetting('tafsir', 'saadi');
+  eq('tafsir source persisted', W.localStorage.getItem('q.tafsir'), 'saadi');
+  Q.setSetting('tafsir', 'muyassar');
+
+  // 5. audio urls
+  eq('audio url points at the per-ayah file of the default reciter', Q.audio.url(2, 255), 'https://everyayah.com/data/Saood_ash-Shuraym_128kbps/002255.mp3');
+  Q.setSetting('reciter', 'husary');
+  eq('audio url follows reciter', Q.audio.url(2, 255), 'https://everyayah.com/data/Husary_128kbps/002255.mp3');
+  Q.setSetting('reciter', 'ajamy');
+  eq('audio url falls back to the running-ayah cdn where the archive has no file', Q.audio.url(2, 255), 'https://cdn.islamic.network/quran/audio/128/ar.ahmedajamy/262.mp3');
+  Q.setSetting('reciter', 'shuraim');
+  eq('legacy saved reciter id still resolves', Q.reciterDef('ar.alafasy').id, 'alafasy');
+
+  // 6. search index
+  var idx = await Q.getSearch();
+  t('search index loads', function () { return idx && idx.length > 6000 ? true : 'items ' + (idx && idx.length); });
+
+  // 7. share renderer
+  var c = W.document.createElement('canvas');
+  await Q.renderShare(c, { s: 112, a: 2, ratio: '1:1', theme: 'ivory', tafsir: false });
+  eq('share canvas is 1440 square', c.width + 'x' + c.height, '1440x1440');
+  await Q.renderShare(c, { s: 36, a: 12, ratio: '9:16', theme: 'emerald', tafsir: false });
+  eq('story canvas is 1080x1920', c.width + 'x' + c.height, '1080x1920');
+  t('canvas has ink (not blank)', function () {
+    var d = c.getContext('2d').getImageData(0, 0, 40, 40).data;
+    for (var i = 0; i < d.length; i += 4) if (d[i + 3] !== 255) return 'transparent pixel';
+    return true;
+  });
+
+  // 8. service worker
+  var regs = W.navigator.serviceWorker ? await W.navigator.serviceWorker.getRegistrations() : [];
+  t('service worker registered', function () { return regs.length > 0 ? true : 'none'; });
+
+  // render
+  document.getElementById('h').textContent =
+    (fails ? fails + ' FAILED' : 'all ' + rows.length + ' checks passed') + ' · ' + rows.length + ' checks';
+  document.getElementById('out').innerHTML = rows.map(function (r) {
+    return '<li class="' + (r[1] ? 'ok' : 'bad') + '">' + (r[1] ? 'PASS ' : 'FAIL ') + r[0] +
+      (r[1] ? '' : ' — ' + r[2]) + '</li>';
+  }).join('');
+  document.title = fails ? 'FAILS ' + fails : 'ALL PASS';
+}
+</script>
+</html>

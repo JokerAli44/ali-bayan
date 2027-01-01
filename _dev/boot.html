@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>boot</title>
+<script>
+var p = new URLSearchParams(location.search);
+try {
+  if (p.get('theme')) localStorage.setItem('q.theme', p.get('theme'));
+  if (p.get('mode')) localStorage.setItem('q.mode', p.get('mode'));
+  if (p.get('size')) localStorage.setItem('q.size', p.get('size'));
+  if (p.get('tafsir')) localStorage.setItem('q.tafsir', p.get('tafsir'));
+  if (p.get('last')) { var a = p.get('last').split(':'); localStorage.setItem('q.last', JSON.stringify({s: +a[0], a: +a[1]})); }
+  if (p.get('bm')) { localStorage.setItem('q.bookmarks', JSON.stringify(p.get('bm').split(',').map(function(x){var q=x.split(':');return {s:+q[0],a:+q[1],ts:Date.now()};}))); }
+  if (p.get('notes')) { localStorage.setItem('q.notes', p.get('notes')); }
+  if (p.get('style')) localStorage.setItem('q.style', p.get('style'));
+  if (p.get('tj')) localStorage.setItem('q.tajweed', p.get('tj'));
+  if (p.get('orn')) localStorage.setItem('q.ornament', p.get('orn'));
+  if (p.get('frame')) localStorage.setItem('q.frame', p.get('frame'));
+} catch (e) {}
+location.replace(p.get('to') || '/');
+</script>

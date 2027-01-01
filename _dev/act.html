@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8">
+<style>html,body{margin:0;background:#fff}iframe{border:0;display:block}</style>
+<iframe id="f"></iframe>
+<script>
+var p = new URLSearchParams(location.search);
+var to = p.get('to') || '/';
+var w = +p.get('w') || 390, h = +p.get('h') || 844;
+var f = document.getElementById('f');
+f.width = w; f.height = h; f.src = to;
+f.addEventListener('load', function () {
+  setTimeout(function () {
+    var W = f.contentWindow, A = W.App;
+    var s = +p.get('s') || 2, a = +p.get('a') || 1;
+    var act = p.get('do');
+    try {
+      if (act === 'share') A.openShareSheet(s, a);
+      if (act === 'note') A.openNoteSheet(s, a);
+      if (act === 'ayah') A.openAyahSheet(s, a);
+      if (act === 'settings') A.openSettingsSheet();
+      if (act === 'play') W.Q.audio.play(s, a);
+      if (act === 'tjlegend') W.App.openTajweedLegend && W.App.openTajweedLegend();
+      if (act === 'offline') { var b = W.document.querySelector('[data-offline-dl]'); if (b) W.App.runOfflineDownload(b); }
+      var ay = p.get('ay');
+      if (ay) {
+        var el = W.document.getElementById('a' + ay);
+        if (el) W.scrollTo(0, el.getBoundingClientRect().top + W.pageYOffset - 70);
+      }
+      var y = p.get('y');
+      if (y) W.scrollTo(0, +y);
+      if (p.get('probe')) {
+        var D = W.document, out = [];
+        function rect(sel) { var e = D.querySelector(sel); if (!e) return sel + ' MISSING';
+          var r = e.getBoundingClientRect(), cs = W.getComputedStyle(e);
+          return sel + ' top=' + Math.round(r.top) + ' bottom=' + Math.round(r.bottom) + ' h=' + Math.round(r.height) + ' pos=' + cs.position + ' ovf=' + cs.overflowY + ' z=' + cs.zIndex; }
+        out.push('viewport ' + W.innerWidth + 'x' + W.innerHeight);
+        ['#app', '.view', '#sheetRoot', '.backdrop', '.sheet', '.sheet__in'].forEach(function(s){ out.push(rect(s)); });
+        var pv = D.querySelector('.sheet'); var par = pv && pv.parentElement;
+        while (par && par !== D.body) { var cs2 = W.getComputedStyle(par); out.push('ancestor ' + par.tagName + '.' + par.className + ' transform=' + cs2.transform + ' filter=' + cs2.filter + ' anim=' + cs2.animationName); par = par.parentElement; }
+        var pre = document.createElement('pre'); pre.id = 'probe'; pre.textContent = out.join('\n');
+        if (p.get('overlay')) { pre.style.cssText = 'position:fixed;top:0;right:0;z-index:9999;background:#fff;color:#000;font:10px/1.35 monospace;padding:4px;margin:0;direction:ltr;max-width:100%;white-space:pre-wrap'; }
+        document.body.appendChild(pre);
+      }
+    } catch (e) { document.title = 'ERR ' + e.message; }
+  }, 1600);
+});
+</script>

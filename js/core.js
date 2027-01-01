@@ -798,9 +798,10 @@ window.Q = (function () {
       '.sc-bead{width:9px;height:9px;background:' + pal.brass + ';transform:rotate(45deg);margin:' + (ratio === '9:16' ? 16 : 20) + 'px auto 0;}' +
       '.sc-body{position:relative;flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;padding:' + (ratio === '9:16' ? 40 : 48) + 'px 0;overflow:hidden;}' +
       '.sc-ayah{margin:0;width:100%;max-width:100%;text-align:center;line-height:2.05;font-family:"Amiri Quran",serif;word-spacing:.04em;overflow-wrap:break-word;}' +
-      '.sc-rose{display:inline-block;width:1.55em;height:1.55em;line-height:1.42em;margin-inline-start:.28em;' +
-      'border:2px solid ' + pal.brass + ';border-radius:50%;font-family:"IBM Plex Sans Arabic",sans-serif;' +
-      'font-size:.4em;color:' + pal.brass + ';text-align:center;vertical-align:.26em;' +
+      '.sc-rose{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;' +
+      'min-width:1.75em;height:1.75em;padding:0 .3em;margin-inline-start:.3em;white-space:nowrap;' +
+      'border:2px solid ' + pal.brass + ';border-radius:999px;font-family:"IBM Plex Sans Arabic",sans-serif;' +
+      'font-size:.36em;line-height:1;color:' + pal.brass + ';vertical-align:.3em;' +
       'box-shadow:inset 0 0 0 3px ' + pal.bg + ',inset 0 0 0 4px ' + pal.line + ';}' +
       '.sc-foot{position:relative;width:100%;text-align:center;}' +
       '.sc-foot i{display:block;height:1px;background:' + pal.line + ';margin-bottom:' + (ratio === '9:16' ? 18 : 22) + 'px;}' +
@@ -812,6 +813,15 @@ window.Q = (function () {
     '<path d="M1 53V22C1 10 10 1 22 1h31"/><path d="M7 53V23C7 13 13 7 23 7h30" stroke-opacity=".55"/>' +
     '<path d="M1 53c0-5.6 2.6-8.6 6.4-8.6 3 0 5 2 5 4.4 0 2-1.6 3.4-3.4 3.4" stroke-opacity=".85"/></svg>';
 
+  function roseSvg(num, pal, px) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + px + '" viewBox="0 0 46 46" ' +
+      'style="vertical-align:middle;margin-inline-start:10px;display:inline-block">' +
+      '<circle cx="23" cy="23" r="20.6" fill="' + pal.bg + '" stroke="' + pal.brass + '" stroke-width="1.7"/>' +
+      '<circle cx="23" cy="23" r="16.4" fill="none" stroke="' + pal.line + '" stroke-width="1"/>' +
+      '<text x="23" y="24" text-anchor="middle" dominant-baseline="middle" ' +
+      'font-family="IBM Plex Sans Arabic, sans-serif" font-size="13.5" fill="' + pal.brass + '">' + num + '</text></svg>';
+  }
+
   function cardHtml(o) {
     var corners = ['tl', 'tr', 'bl', 'br'].map(function (k) {
       return CORNER_SVG.replace('class="sc-corner"', 'class="sc-corner sc-corner--' + k + '"');
@@ -822,7 +832,7 @@ window.Q = (function () {
       '<div class="sc-top"><i></i><span class="sc-brand">القرآن الكريم</span><i></i></div>' +
       '<div class="sc-bead"></div>' +
       '<div class="sc-body"><p class="sc-ayah" style="font-size:' + o.size + 'px">' + o.text +
-      '<span class="sc-rose">' + o.num + '</span></p></div>' +
+      roseSvg(o.num, o.pal, Math.round(o.size * 0.66)) + '</p></div>' +
       '<div class="sc-foot"><i></i><p class="sc-ref">' + o.ref + '</p><p class="sc-src">مصحف · تفسير · تلاوة</p></div>' +
       '</div>';
   }
@@ -861,7 +871,7 @@ window.Q = (function () {
     // the largest size whose paragraph still fits the body, found by stepping down
     for (var pass = 0; pass < 32; pass++) {
       holder.innerHTML = cardHtml({
-        size: size, text: esc(verse.text), num: ar(a),
+        size: size, text: esc(verse.text), num: ar(a), pal: pal,
         ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
       });
       var body = holder.querySelector('.sc-body');
@@ -873,7 +883,7 @@ window.Q = (function () {
       if (size <= 40) { size = 40; break; }
     }
     var html = cardHtml({
-      size: size, text: esc(verse.text), num: ar(a),
+      size: size, text: esc(verse.text), num: ar(a), pal: pal,
       ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
     });
     holder.remove();

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<meta charset="utf-8">
+<base href="../">
+<link rel="stylesheet" href="css/style.css">
+<style>html,body{margin:0;padding:0;background:#111}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<div class="toast" id="toast"><span id="toastText"></span></div>
+<div class="sheet-root" id="sheetRoot" hidden></div>
+<audio id="audio" preload="none"></audio>
+<script src="js/core.js"></script>
+<script>
+var p = new URLSearchParams(location.search);
+Q.getMeta().then(function () {
+  return Q.renderShare(document.getElementById('c'), {
+    s: +(p.get('s') || 2), a: +(p.get('a') || 255),
+    ratio: p.get('ratio') || '1:1', theme: p.get('theme') || 'ivory',
+    tafsir: p.get('t') === '1'
+  });
+}).then(function () {
+  var c = document.getElementById('c');
+  var sc = +(p.get('scale') || 1);
+  if (sc !== 1) { c.style.width = Math.round(c.width * sc) + 'px'; c.style.height = Math.round(c.height * sc) + 'px'; }
+  document.title = 'READY ' + c.width + 'x' + c.height;
+  var url = c.toDataURL('image/png');
+  var b = document.createElement('div');
+  b.id = 'diag';
+  b.style.cssText = 'position:fixed;left:4px;top:4px;color:#fff;font:12px monospace;background:#000;padding:2px 4px';
+  b.textContent = c.width + 'x' + c.height + ' dataURL ' + Math.round(url.length / 1024) + 'KB';
+  document.body.appendChild(b);
+}).catch(function (e) {
+  document.title = 'ERR ' + e.message;
+  var b = document.createElement('div');
+  b.style.cssText = 'position:fixed;left:4px;top:4px;color:#f66;font:14px monospace';
+  b.textContent = 'ERR ' + e.message;
+  document.body.appendChild(b);
+});
+</script>
+</html>
