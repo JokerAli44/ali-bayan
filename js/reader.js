@@ -959,7 +959,11 @@ window.App = window.App || {};
       var bodies = Array.prototype.slice.call(mpage.querySelectorAll('.mpage__ayat'));
       if (!bodies.length) return;
       var barEl = document.getElementById('bar'), navEl = document.querySelector('.mpage__nav');
-      var chromeH = (barEl ? barEl.offsetHeight : 0) + (navEl ? navEl.offsetHeight : 0) + 30;
+      var tabsEl = document.getElementById('tabs');
+      // the bar above, the pager below, and the tab bar that floats over the
+      // foot: all three are measured, so the page number never hides behind it
+      var chromeH = (barEl ? barEl.offsetHeight : 0) + (navEl ? navEl.offsetHeight : 0) +
+        (tabsEl ? tabsEl.offsetHeight : 0) + 10;
       var target = Math.max(360, window.innerHeight - chromeH);
       mpage.style.minHeight = '';
       mpage.classList.remove('is-tight');
