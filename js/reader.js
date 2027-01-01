@@ -441,31 +441,75 @@ window.App = window.App || {};
 
   /* ---------------- ayah sheet ---------------- */
 
+  // three beads: the drawn mark for tajweed rules, so it is not a stock magnifier
+  var TJ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<circle cx="5.6" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="18.4" cy="12" r="2.1"/>' +
+    '<path d="M5.6 6.2c2 1.4 4.2 1.4 6.4 0s4.4-1.4 6.4 0" stroke-opacity=".45"/></svg>';
+
   function openAyahSheet(s, a) {
     var saved = Q.isSaved(s, a);
     var note = Q.noteOf(s, a);
+    var total = (Q.surahMeta(s) || {}).verses || 0;
+    var txt = Q.ayahText(s, a) || '';
+    var reciter = Q.reciterLabel();
+
+    function row(act, icon, title, note2, mark) {
+      return '<button class="acts__r" type="button" data-do="' + act + '">' + icon +
+        '<span><b>' + title + '</b>' + (note2 ? '<small>' + note2 + '</small>' : '') + '</span>' +
+        '<i class="acts__go">' + (mark || '') + '</i></button>';
+    }
+
     var html =
-      '<div class="sheet__head"><h2>سورة ' + esc(Q.surahName(s)) + ' · الآية ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<div class="sheet__head"><h2>الآية <b>' + ar(a) + '</b></h2>' +
+      '<span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
       '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
-      '<div class="sheet-actions">' +
-      '<button type="button" data-do="save">' + (saved ? Q.icons.bookmarkOn : Q.icons.bookmark) +
-      '<span>' + (saved ? 'إزالة الحفظ' : 'حفظ الآية') + '<small>يرجع لها في المحفوظات</small></span></button>' +
-      '<button type="button" data-do="note">' + Q.icons.note +
-      '<span>' + (note ? 'تعديل الملاحظة' : 'دوّن ملاحظة تدبر') + '<small>' + (note ? esc(note.text.slice(0, 48)) + '…' : 'محفوظة على جهازك فقط') + '</small></span></button>' +
-      '<button type="button" data-do="share">' + Q.icons.share + '<span>مشاركة كصورة<small>مربع أو ستوري، بجودة عالية</small></span></button>' +
-      '<button type="button" data-do="copy">' + Q.icons.copy + '<span>نسخ الآية<small>مع اسم السورة ورقم الآية</small></span></button>' +
-      '<button type="button" data-do="play">' + Q.icons.play + '<span>تلاوة من هنا<small>' + esc(Q.reciterLabel() || 'القارئ المختار') + '</small></span></button>' +
+      (txt ? '<p class="acts__ayah">' + esc(txt) + '</p>' : '') +
+      '<div class="acts__meta"><span>سورة ' + esc(Q.surahName(s)) + '</span><i></i>' +
+      '<span id="actsJuz">الجزء …</span><i></i><span>من ' + ar(total) + ' آية</span></div>' +
+      '<div class="acts">' +
+      '<div class="acts__k">تلاوة</div>' +
+      row('play', Q.icons.play, 'استمع من هنا', esc(reciter || 'القارئ المختار') + ' · يكمل للآية اللي بعدها') +
+      row('reciter', Q.icons.gear, 'غيّر القارئ', 'الشريم، الدوسري، السديس، وغيرهم') +
+      '<div class="acts__k">حفظ وتدبّر</div>' +
+      row('save', saved ? Q.icons.bookmarkOn : Q.icons.bookmark, saved ? 'إزالة من المحفوظات' : 'احفظ الآية', saved ? 'محفوظة عندك دلوقتي' : 'ترجع لها من المحفوظات') +
+      row('note', Q.icons.note, note ? 'عدّل ملاحظة التدبّر' : 'دوّن ملاحظة تدبّر', note ? esc(note.text.slice(0, 46)) + '…' : 'محفوظة على جهازك فقط') +
+      row('mark', Q.icons.book, 'علّم موضع القراءة', 'الرئيسية تفتح لك هنا المرة الجاية') +
+      '<div class="acts__k">فهم الآية</div>' +
+      row('tafsir', Q.icons.note, 'افتح التفسير عندها', 'وضع التفسير جنب الآية') +
+      row('tajweed', TJ_ICON, 'أظهر أحكام التجويد', 'تلوين الأحكام من مصدر مجوّد') +
+      '<div class="acts__k">مشاركة</div>' +
+      row('share', Q.icons.share, 'شاركها كصورة', 'مربع أو ستوري بجودة عالية') +
+      row('copy', Q.icons.copy || Q.icons.note, 'انسخ نص الآية', 'مع اسم السورة ورقم الآية') +
+      '<div class="acts__k">انتقال</div>' +
+      row('prev', Q.icons.prev, 'الآية السابقة', a > 1 ? 'الآية ' + ar(a - 1) : 'أنت في أول السورة') +
+      row('next', Q.icons.next, 'الآية التالية', a < total ? 'الآية ' + ar(a + 1) : 'أنت في آخر السورة') +
+      row('surah', Q.icons.fihrist, 'من أول السورة', 'سورة ' + esc(Q.surahName(s))) +
+      row('index', Q.icons.book, 'فهرس المصحف', 'كل السور والأجزاء') +
       '</div>';
+
     var sheet = Q.openSheet(html, { label: 'خيارات الآية' });
+
+    // the juz number comes from the juz table, filled in when it arrives
+    Q.getJuz().then(function (list) {
+      var j = 1;
+      (list || []).forEach(function (x) { if (x.s < s || (x.s === s && x.a <= a)) j = x.juz; });
+      var el = document.getElementById('actsJuz');
+      if (el) el.textContent = 'الجزء ' + ar(j);
+    }).catch(function () {});
+
+    function go(hash) { Q.closeSheet(); location.hash = hash; }
+
     sheet.addEventListener('click', function (e) {
       var b = e.target.closest('[data-do]');
       if (!b) return;
       var d = b.dataset.do;
+      if (d === 'play') { Q.audio.play(s, a); Q.closeSheet(); return; }
+      if (d === 'reciter') { Q.closeSheet(); if (A.openSettingsSheet) A.openSettingsSheet(); return; }
       if (d === 'save') {
         var now = Q.toggleSave(s, a);
         var btn = document.querySelector('.ayah[data-n="' + a + '"] .ayah__acts [data-act="save"]');
         if (btn) { btn.setAttribute('aria-pressed', String(now)); btn.innerHTML = (now ? Q.icons.bookmarkOn : Q.icons.bookmark) + (now ? 'محفوظة' : 'حفظ'); }
-        if (now) { Q.ornamentPing(); Q.closeSheet(); }
+        if (now) { Q.ornamentPing(); Q.closeSheet(); Q.toast('تم حفظ الآية'); }
         else {
           var fromSave = b.getBoundingClientRect();
           Q.closeSheet();
@@ -474,11 +518,18 @@ window.App = window.App || {};
             done: function () { Q.toast('تم إزالة الحفظ'); }
           });
         }
+        return;
       }
-      if (d === 'note') { Q.closeSheet(); openNoteSheet(s, a); }
-      if (d === 'share') { Q.closeSheet(); openShareSheet(s, a); }
-      if (d === 'copy') { Q.copyAyah(s, a); Q.closeSheet(); }
-      if (d === 'play') { Q.audio.play(s, a); Q.closeSheet(); }
+      if (d === 'note') { Q.closeSheet(); openNoteSheet(s, a); return; }
+      if (d === 'mark') { Q.setLast(s, a); Q.closeSheet(); Q.toast('تم تعليم الموضع: ' + Q.surahName(s) + ' · ' + ar(a)); return; }
+      if (d === 'tafsir') { go('#/s/' + s + '/' + a + '?mode=tafsir'); return; }
+      if (d === 'tajweed') { Q.setSetting('tajweed', true); Q.closeSheet(); if (A.refreshReader) A.refreshReader(); Q.toast('تم تشغيل تلوين التجويد'); return; }
+      if (d === 'share') { Q.closeSheet(); openShareSheet(s, a); return; }
+      if (d === 'copy') { Q.copyAyah(s, a); Q.closeSheet(); return; }
+      if (d === 'prev' && a > 1) { go('#/s/' + s + '/' + (a - 1)); return; }
+      if (d === 'next' && a < total) { go('#/s/' + s + '/' + (a + 1)); return; }
+      if (d === 'surah') { go('#/s/' + s + '/1'); return; }
+      if (d === 'index') { go('#/index'); return; }
     });
   }
   A.openAyahSheet = openAyahSheet;
