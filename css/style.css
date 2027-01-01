@@ -3629,3 +3629,13 @@ img, svg, canvas, video, table { max-width: 100%; }
   height: calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--bg);
 }
+
+/* a leaf that carries several surah heads tightens its chrome before it is
+   allowed to spill past the screen */
+.mpage.is-tight { padding-block: 8px; }
+.mpage.is-tight .mpage__head { margin-bottom: 5px; }
+.mpage.is-tight .mpage__surah { margin: 0 0 2px; }
+.mpage.is-tight .mpage__surah h2 { font-size: .86rem; margin: 0; }
+.mpage.is-tight .mpage__orn svg { max-width: 140px; }
+.mpage.is-tight .mpage__bism { margin-bottom: 2px; font-size: calc(var(--q-size) * var(--q-scale) * .68); }
+.mpage.is-tight .mpage__cont { margin: 5px 0 3px; }

@@ -953,33 +953,45 @@ window.App = window.App || {};
     var mpage = document.getElementById('mpage');
 
     function fillLeaf() {
-      var body = mpage.querySelector('.mpage__ayat');
-      if (!body) return;
-      var target = Math.max(380, window.innerHeight - 250);
+      // a leaf can carry more than one surah, so it can carry more than one
+      // text block: every block is sized together, or the page grows past the
+      // screen while the first block shrinks for nothing
+      var bodies = Array.prototype.slice.call(mpage.querySelectorAll('.mpage__ayat'));
+      if (!bodies.length) return;
+      var barEl = document.getElementById('bar'), navEl = document.querySelector('.mpage__nav');
+      var chromeH = (barEl ? barEl.offsetHeight : 0) + (navEl ? navEl.offsetHeight : 0) + 30;
+      var target = Math.max(360, window.innerHeight - chromeH);
       mpage.style.minHeight = '';
-      body.style.lineHeight = '';
-      body.style.fontSize = '';
-      var base = parseFloat(getComputedStyle(body).fontSize) || 20;
+      mpage.classList.remove('is-tight');
+      bodies.forEach(function (b) { b.style.fontSize = ''; b.style.lineHeight = ''; });
+      var base = parseFloat(getComputedStyle(bodies[0]).fontSize) || 20;
       var fs = base, guard = 0;
-      // a full leaf holds what it holds: the type gives way a little before the
-      // page is allowed to spill past the screen
-      while (mpage.getBoundingClientRect().height > target + 6 && fs > base * 0.8 && guard++ < 8) {
-        fs *= 0.94;
-        body.style.fontSize = fs.toFixed(2) + 'px';
-        body.style.lineHeight = '';
+      function setFS(v) { bodies.forEach(function (b) { b.style.fontSize = v.toFixed(2) + 'px'; b.style.lineHeight = ''; }); }
+      function setLH(v) { bodies.forEach(function (b) { b.style.lineHeight = v.toFixed(2) + 'px'; }); }
+      // the type gives way before the page is allowed to spill past the screen
+      while (mpage.getBoundingClientRect().height > target + 6 && fs > base * 0.7 && guard++ < 16) {
+        fs *= 0.96;
+        setFS(fs);
       }
-      var lh0 = parseFloat(getComputedStyle(body).lineHeight) || (fs * 2);
+      var lh0 = parseFloat(getComputedStyle(bodies[0]).lineHeight) || (fs * 2);
       var lh = lh0;
       for (var i = 0; i < 4; i++) {
         var h = mpage.getBoundingClientRect().height;
         if (Math.abs(h - target) < 8) break;
         lh = Math.max(lh0, Math.min(lh0 * 2.0, lh * (target / h)));
-        body.style.lineHeight = lh.toFixed(2) + 'px';
+        setLH(lh);
       }
       var over = mpage.getBoundingClientRect().height - target;
       if (over > 8) {
-        lh = Math.max(lh0, lh * (target / (target + over)));
-        body.style.lineHeight = lh.toFixed(2) + 'px';
+        // the short surahs at the end stack several heads on one leaf: those
+        // heads tighten before the type is pushed any smaller
+        mpage.classList.add('is-tight');
+        for (var j = 0; j < 6 && mpage.getBoundingClientRect().height > target + 8; j++) {
+          lh = Math.max(lh0 * 0.9, lh * 0.95);
+          setLH(lh);
+          fs *= 0.97;
+          setFS(fs);
+        }
       }
       mpage.style.minHeight = target + 'px';
     }
