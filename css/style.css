@@ -3267,3 +3267,18 @@ img, svg, canvas, video, table { max-width: 100%; }
 .tip__x svg { width: 14px; height: 14px; }
 .tip__x:hover { color: var(--brass); background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+
+/* --- 12. the khatma plan: a ruled daily portion ------------------------ */
+.khatma__card { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 3px; padding: 14px 16px 13px; position: relative; }
+.khatma__card::after { content: ''; position: absolute; inset: 4px; border: 1px solid var(--line); opacity: .5; pointer-events: none; border-radius: 2px; }
+.khatma__top { display: flex; align-items: center; gap: 9px; }
+.khatma__k { font-family: var(--f-ui); font-size: .62rem; letter-spacing: .16em; color: var(--brass); white-space: nowrap; }
+.khatma__rule { flex: 1; height: 1px; background: var(--line-strong); opacity: .7; }
+.khatma__d { font-family: var(--f-ui); font-size: .66rem; color: var(--text-soft); white-space: nowrap; }
+.khatma__range { font-family: var(--f-body); font-size: .95rem; line-height: 1.85; margin: 9px 0 10px; color: var(--text); }
+.khatma__range b { font-weight: 600; }
+.khatma__range span { color: var(--text-soft); font-size: .8rem; margin: 0 3px; }
+.khatma__bar { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+.khatma__bar i { display: block; height: 100%; background: linear-gradient(to left, var(--brass-400), var(--brass-600)); transition: width 600ms var(--ease); }
+.khatma__foot { display: flex; align-items: center; gap: 10px; margin-top: 11px; font-family: var(--f-ui); font-size: .68rem; color: var(--text-soft); flex-wrap: wrap; }
+.khatma__foot .btn { margin-inline-start: auto; }

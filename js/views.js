@@ -282,6 +282,21 @@ window.App = window.App || {};
       '<b class="stats__n">' + ar(khatma) + '٪</b><span class="stats__l">من الختمة</span></a>' +
       '</div>';
 
+    var kp = Q.khatmaPlan ? Q.khatmaPlan() : null;
+    var khatmaHtml = kp
+      ? '<section class="sect reveal khatma"><div class="sect__head"><h2>خطة الختمة</h2>' +
+        '<a class="more" href="#/settings">تعديل ' + Q.icons.chevronL + '</a></div>' +
+        '<div class="khatma__card">' +
+        '<div class="khatma__top"><span class="khatma__k">ورد النهارده</span><i class="khatma__rule"></i>' +
+        '<b class="khatma__d">اليوم ' + ar(kp.day) + ' من ' + ar(kp.days) + '</b></div>' +
+        '<p class="khatma__range">من <b>سورة ' + esc(Q.surahName(kp.from.s)) + '</b> · الآية ' + ar(kp.from.a) +
+        ' <span>إلى</span> <b>سورة ' + esc(Q.surahName(kp.to.s)) + '</b> · الآية ' + ar(kp.to.a) + '</p>' +
+        '<div class="khatma__bar"><i style="width:' + kp.pct + '%"></i></div>' +
+        '<div class="khatma__foot"><span>' + ar(kp.pct) + '٪ من الختمة · ' + ar(kp.perDay) + ' آية كل يوم</span>' +
+        '<a class="btn btn--sm btn--primary" href="#/s/' + kp.from.s + '/' + kp.from.a + '">اقرأ الورد</a></div>' +
+        '</div></section>'
+      : '';
+
     main.innerHTML =
       contHtml +
       statsHtml +
@@ -298,6 +313,7 @@ window.App = window.App || {};
       '<a class="tile" href="#/settings">' + Q.icons.gear + '<span>الإعدادات<small>الخط والوضع والتفسير</small></span></a>' +
       '</div>' +
       '<div id="dailySlot"></div>' +
+      khatmaHtml +
       (Q.state.bookmarks.length
         ? '<section class="sect reveal"><div class="sect__head"><h2>آخر ما حفظت</h2>' +
           '<a class="more" href="#/saved">الكل ' + Q.icons.chevronL + '</a></div>' + bmHtml + '</section>'
@@ -633,6 +649,13 @@ window.App = window.App || {};
       (meta.tafsirSources || []).map(function (t) {
         return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
       }).join('') + '</select></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>خطة الختمة</b><small>ورد يومي محدد، ويتحسب من جدول السور</small></div>' +
+      '<select data-khatma aria-label="خطة الختمة">' +
+      Q.KHATMA_DAYS.map(function (d) {
+        var cur = Q.khatmaState();
+        var on = d === 0 ? !cur : (cur && cur.days === d);
+        return '<option value="' + d + '"' + (on ? ' selected' : '') + '>' + (d ? 'في ' + ar(d) + ' يوم' : 'بدون خطة') + '</option>';
+      }).join('') + '</select></div>' +
       '<div class="set-row"><div class="set-row__t"><b>شرح الأزرار</b><small>يشرح كل زر لما تدوس عليه، ويتشغّل مع أول فتحة</small></div>' +
       '<span class="set-state" data-on="' + (Q.helpOn() ? '1' : '0') + '">' + (Q.helpOn() ? 'مفعّل' : 'مغلق') + '</span>' +
       '<button class="switch" type="button" role="switch" data-toggle-help aria-checked="' + Q.helpOn() + '" aria-label="شرح الأزرار"><span class="switch__tick" aria-hidden="true"></span></button></div>' +
@@ -729,6 +752,12 @@ window.App = window.App || {};
     if (dl) dl.addEventListener('click', function () { A.runOfflineDownload(dl); });
     var cl = $('[data-offline-clear]', root);
     if (cl) cl.addEventListener('click', function () { A.clearOfflinePack(); });
+    $$('[data-khatma]', root).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        Q.khatmaSet(Number(sel.value) || 0);
+        Q.toast(sel.value === '0' ? 'اتشالت خطة الختمة' : 'خطة الختمة: ' + sel.options[sel.selectedIndex].text);
+      });
+    });
     $$('[data-reciter]', root).forEach(function (sel) {
       sel.addEventListener('change', function () {
         Q.setSetting('reciter', sel.value);

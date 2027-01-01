@@ -505,6 +505,64 @@ window.Q = (function () {
       if (audio.onChange) audio.onChange(audio.cur, audio.playing);
     }
   };
+  /* ---------------- the khatma plan ----------------
+     A target in days, counted from the surah table itself: the plan turns a
+     number of days into a daily portion of ayat, so today's portion always
+     starts where yesterday's ended. Nothing here is typed by hand. */
+  var KHATMA_DAYS = [0, 30, 60, 90, 180];
+  function khatmaState() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('q.khatma') || 'null');
+      if (raw && raw.days > 0) return raw;
+    } catch (e) {}
+    return null;
+  }
+  function khatmaSet(days) {
+    if (!days) { try { localStorage.removeItem('q.khatma'); } catch (e) {} return; }
+    try { localStorage.setItem('q.khatma', JSON.stringify({ days: days, start: new Date().toISOString().slice(0, 10) })); } catch (e) {}
+  }
+  function verseIndex(s, a) {
+    var surahs = (state.meta && state.meta.surahs) || [];
+    var n = 0;
+    for (var i = 0; i < surahs.length; i++) {
+      if (surahs[i].number < s) n += surahs[i].verses;
+      else if (surahs[i].number === s) { n += Math.max(0, Math.min(a - 1, surahs[i].verses - 1)); break; }
+    }
+    return n;
+  }
+  function versePos(idx) {
+    var surahs = (state.meta && state.meta.surahs) || [];
+    var left = Math.max(0, idx);
+    for (var i = 0; i < surahs.length; i++) {
+      if (left < surahs[i].verses) return { s: surahs[i].number, a: left + 1 };
+      left -= surahs[i].verses;
+    }
+    return { s: 114, a: ((surahs[113] || {}).verses) || 6 };
+  }
+  function khatmaPlan() {
+    var plan = khatmaState();
+    if (!plan) return null;
+    var total = 0;
+    ((state.meta && state.meta.surahs) || []).forEach(function (x) { total += x.verses; });
+    if (!total) return null;
+    var perDay = Math.ceil(total / plan.days);
+    var day = 1;
+    try {
+      var d0 = new Date(plan.start + 'T00:00:00');
+      day = Math.floor((Date.now() - d0.getTime()) / 86400000) + 1;
+      day = Math.max(1, Math.min(plan.days, day));
+    } catch (e) {}
+    var from = (day - 1) * perDay;
+    var to = Math.min(total - 1, from + perDay - 1);
+    var last = state.last;
+    var done = (last && last.s) ? verseIndex(last.s, last.a) + 1 : 0;
+    return {
+      days: plan.days, day: day, perDay: perDay,
+      from: versePos(from), to: versePos(to),
+      pct: Math.max(0, Math.min(100, Math.round((done / total) * 100)))
+    };
+  }
+
   /* ---------------- the help mode ----------------
      On by default. While it is on, tapping a control explains it in place;
      turning it off in Settings stops every explanation, and turning it back
@@ -1100,6 +1158,7 @@ window.Q = (function () {
     audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
     observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
     helpOn: helpOn, findHelp: findHelp, setHelp: setHelp,
+    khatmaPlan: khatmaPlan, khatmaSet: khatmaSet, khatmaState: khatmaState, KHATMA_DAYS: KHATMA_DAYS,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
     STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,
