@@ -187,7 +187,7 @@ window.App = window.App || {};
       var srcLabel = src === 'saadi' ? 'السعدي' : 'الميسر';
       var html = groups.map(function (g) {
         var gTo = Math.min(g.to, wardCut);
-        if (g.from + 1 > gTo) return '';          // wholly beyond today's ward
+        if (g.from > gTo) return '';              // wholly beyond today's ward
         var segs = [], from = g.from;
         for (var a = g.from + 1; a <= gTo; a++) {
           if (juzStarts[a]) { segs.push([from, a - 1]); from = a; }
@@ -672,6 +672,20 @@ window.App = window.App || {};
       '</div>', { label: 'ملاحظة' });
 
     sheet.querySelector('[data-close]').addEventListener('click', Q.closeSheet);
+
+    // the card is shown large enough to read before it is sent
+    var big = sheet.querySelector('[data-share-big]');
+    if (big) big.addEventListener('click', function () {
+      var src = canvas.toDataURL('image/png');
+      var ov = document.createElement('div');
+      ov.className = 'sharebig';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-label', 'الكارت');
+      ov.innerHTML = '<img alt="كارت الآية" src="' + src + '"><button class="sharebig__x" type="button" aria-label="إغلاق">' + Q.icons.close + '</button>';
+      document.body.appendChild(ov);
+      Q.modalPush(function () { ov.remove(); });
+      ov.addEventListener('click', function () { ov.remove(); if (Q.modalRelease) Q.modalRelease(); });
+    });
     sheet.querySelector('[data-save]').addEventListener('click', function () {
       Q.saveNote(s, a, sheet.querySelector('#noteBox').value);
       Q.toast('تم حفظ الملاحظة');
@@ -696,7 +710,9 @@ window.App = window.App || {};
     var sheet = Q.openSheet(
       '<div class="sheet__head"><h2>مشاركة سورة ' + esc(Q.surahName(s)) + ' · ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
       '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
-      '<div class="share-preview"><canvas id="shareCanvas" width="1440" height="1440"></canvas></div>' +
+      '<div class="share-preview" data-share-big role="button" tabindex="0" aria-label="كبّر الكارت">' +
+      '<canvas id="shareCanvas" width="1440" height="1440"></canvas>' +
+      '<span class="share-preview__hint">دوس على الكارت تكبّره</span></div>' +
       '<div class="share-opts">' +
       '<div class="seg" id="ratioSeg"><button type="button" data-ratio="1:1">مربع</button><button type="button" data-ratio="9:16">ستوري</button></div>' +
       '<div class="seg" id="themeSeg"><button type="button" data-theme-card="ivory">عاجي</button><button type="button" data-theme-card="emerald">زمردي</button></div>' +
