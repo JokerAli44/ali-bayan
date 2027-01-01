@@ -1,0 +1,570 @@
+/* ============================================================
+   reader.js — surah reader, ayah actions, notes, share image
+   ============================================================ */
+window.App = window.App || {};
+(function (A) {
+  'use strict';
+  var Q = window.Q, $ = Q.$, $$ = Q.$$, ar = Q.ar, esc = Q.esc;
+
+  var readerState = { s: null, a: null, surah: null, meta: null, observer: null };
+
+  // the close of a surah: a tailpiece of two tendrils and one leaf, drawn once
+  var ENDORN = '<svg width="104" height="24" viewBox="0 0 104 24" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M6 12h30M68 12h30" stroke-opacity=".34"/>' +
+    '<path d="M40 12c5.4 0 7.2-2.4 8.4-6.2"/>' +
+    '<path d="M64 12c-5.4 0-7.2 2.4-8.4 6.2"/>' +
+    '<path d="M52 2.4c4.4 4.7 4.4 11.4 0 16.1-4.4-4.7-4.4-11.4 0-16.1z"/>' +
+    '<path d="M52 5.6v9.6" stroke-opacity=".5"/>' +
+    '<path d="M44.2 8.2c1.9-.7 3.4-.2 4.4 1.3" stroke-opacity=".55"/>' +
+    '<path d="M59.8 15.8c-1.9.7-3.4.2-4.4-1.3" stroke-opacity=".55"/></svg>';
+
+  A.openTajweedLegend = function () { openTajweedLegend(); };
+
+  // a surah opens on a title page once per session, then it lifts away into the text
+  var frontisSeen = {};
+  function showFrontis(meta, n) {
+    if (!Q.motionOK() || frontisSeen[n]) return;
+    frontisSeen[n] = 1;
+    var el = document.createElement('div');
+    el.className = 'frontis';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML =
+      '<div class="frontis__in">' +
+      '<span class="frontis__medal"><span class="cont__emb">' + Q.rosette() + '</span>' +
+      '<span class="cont__ink">' + Q.rosette() + '</span><b class="cont__num">' + ar(n) + '</b></span>' +
+      '<p class="frontis__kick">سورة</p>' +
+      '<h2 class="frontis__name">' + esc(meta.name) + '</h2>' +
+      '<p class="frontis__meta">' + esc(meta.place) + ' <i>·</i> ' + ar(meta.verses) + ' آية <i>·</i> ترتيب النزول ' + ar(meta.order) + '</p>' +
+      '</div>';
+    document.body.appendChild(el);
+    var gone = false;
+    function lift() {
+      if (gone) return;
+      gone = true;
+      el.classList.add('is-lift');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 560);
+    }
+    setTimeout(lift, 1500);
+    el.addEventListener('click', lift);
+    window.addEventListener('wheel', lift, { once: true, passive: true });
+    window.addEventListener('touchmove', lift, { once: true, passive: true });
+  }
+
+  A.viewReader = async function (n, ayah) {
+    if (readerState.pageTurn) { readerState.pageTurn(); readerState.pageTurn = null; }
+    var main = document.getElementById('main');
+    document.getElementById('hero').hidden = true;
+    A.tabs('index');
+    A.bar({ title: 'سورة ' + Q.surahName(n), sub: '…', back: '#/index' });
+    main.classList.remove('no-top');
+    main.innerHTML = A.skeleton(4);
+
+    var surah, meta, juzNo = 1;
+    try {
+      await Q.getMeta();
+      meta = Q.surahMeta(n);
+      surah = await Q.getSurah(n);
+      var juzList = await Q.getJuz();
+      juzList.forEach(function (j) { if (j.s < n || (j.s === n && j.a <= (ayah || 1))) juzNo = j.juz; });
+    } catch (e) {
+      A.bar({ title: 'سورة ' + ar(n), sub: '', back: '#/index' });
+      main.innerHTML = A.errorBlock('تعذّر تحميل نص السورة من المصدر', e);
+      A.bindRetry();
+      return;
+    }
+    readerState.s = n; readerState.surah = surah; readerState.meta = meta;
+
+    A.bar({
+      title: 'سورة ' + meta.name,
+      sub: meta.place + ' · ' + ar(meta.verses) + ' آية · الجزء ' + ar(juzNo),
+      back: '#/index',
+      actions: [
+        { icon: Q.icons.play, label: 'تشغيل التلاوة', act: 'play-surah' },
+        { icon: Q.icons.gear, label: 'الإعدادات', act: 'settings' }
+      ]
+    });
+
+    var src = Q.state.settings.tafsir;
+    var styleId = Q.state.settings.style;
+    var tajweedOn = !!Q.state.settings.tajweed;
+    var edTexts = null, tjTexts = null, textWarn = '';
+    try {
+      if (tajweedOn) { var td = await Q.getTajweed(n); tjTexts = td.v; }
+      else if (styleId !== 'uthmani') { var ed = await Q.getEdition(n, styleId); edTexts = ed.v; }
+    } catch (e) {
+      textWarn = 'تعذّر تحميل نص «' + Q.styleInfo(styleId).label + '» فظهر الرسم العثماني.';
+      tajweedOn = false; styleId = 'uthmani';
+    }
+    var juzStarts = {};
+    juzList.forEach(function (j) { if (j.s === n && j.a > 1) juzStarts[j.a] = j.juz; });
+
+    function verseSpan(v) {
+      // margin marks so the reader can see where a juz turns and where a sajdah falls
+      var marg = '';
+      if (juzStarts[v.n]) marg += '<span class="marg marg--juz" aria-hidden="true"></span>';
+      if (v.sj) marg += '<span class="marg marg--sajda" aria-hidden="true"></span>';
+      if (tjTexts) {
+        return '<span class="ayah" id="a' + v.n + '" data-n="' + v.n + '">' + marg +
+          '<span class="ayah__text">' + Q.tajweedHtml(tjTexts[v.n - 1] || '') +
+          '<span class="amark" role="button" tabindex="0" aria-label="خيارات الآية ' + v.n + '">' +
+            '<span class="amark__ring">' + Q.rosette() + '</span><b class="amark__n">' + ar(v.n) + '</b></span>' +
+          '<span class="ayend" aria-hidden="true"></span>' +
+          '</span></span>';
+      }
+      var plain = edTexts ? (edTexts[v.n - 1] || v.text) : v.text;
+      var words = plain.split(' ');
+      var lastWord = words.pop() || '';
+      var head = words.join(' ');
+      return '<span class="ayah" id="a' + v.n + '" data-n="' + v.n + '">' + marg +
+        '<span class="ayah__text">' + (head ? esc(head) + ' ' : '') +
+        '<span class="nw">' + esc(lastWord) +
+        '<span class="amark" role="button" tabindex="0" aria-label="خيارات الآية ' + v.n + '">' +
+        '<span class="amark__ring">' + Q.rosette() + '</span><b class="amark__n">' + ar(v.n) + '</b></span>' +
+        '<span class="ayend" aria-hidden="true"></span>' +
+        '</span></span></span>';
+    }
+
+    function juzDiv(j) {
+      return '<div class="juzdiv" role="separator" aria-label="الجزء ' + ar(j) + '">' +
+        '<span>الجزء ' + ar(j) + '</span></div>';
+    }
+
+    function mushafBody() {
+      return surah.verses.map(function (v) {
+        return (juzStarts[v.n] ? juzDiv(juzStarts[v.n]) : '') + verseSpan(v);
+      }).join('');
+    }
+
+    // tafsir mode: one continuous page, ayat flowing as in a printed mushaf,
+    // the tafsir as a quieter indented note under its ayah group
+    function tafsirBody() {
+      var groups = surah.tafsirs[src] || surah.tafsirs.muyassar;
+      var srcLabel = src === 'saadi' ? 'السعدي' : 'الميسر';
+      return groups.map(function (g) {
+        var segs = [], from = g.from;
+        for (var a = g.from + 1; a <= g.to; a++) {
+          if (juzStarts[a]) { segs.push([from, a - 1]); from = a; }
+        }
+        segs.push([from, g.to]);
+        var range = g.to > g.from ? 'الآيات ' + ar(g.from) + '–' + ar(g.to) : 'الآية ' + ar(g.from);
+        var body = segs.map(function (sg) {
+          var txt = '';
+          for (var k = sg[0]; k <= sg[1]; k++) txt += verseSpan(surah.verses[k - 1]);
+          return (juzStarts[sg[0]] ? juzDiv(juzStarts[sg[0]]) : '') +
+            '<p class="tgroup__ayat">' + txt + '</p>';
+        }).join('');
+        return '<div class="tgroup">' + body +
+          '<aside class="tnote">' +
+          '<p class="tnote__head"><span class="tnote__src">' + srcLabel + '</span>' +
+          '<i class="tnote__band" aria-hidden="true"></i>' +
+          '<span class="tnote__range">' + range + '</span></p>' +
+          '<p class="tnote__body">' + g.text + '</p></aside></div>';
+      }).join('');
+    }
+
+    function bodyHtml() {
+      return Q.state.settings.mode === 'tafsir' ? tafsirBody() : mushafBody();
+    }
+
+    var prev = n > 1 ? '<a href="#/s/' + (n - 1) + '"><span>السورة السابقة</span><strong>سورة ' + esc(Q.surahName(n - 1)) + '</strong></a>' : '<span></span>';
+    var next = n < 114 ? '<a href="#/s/' + (n + 1) + '"><span>السورة التالية</span><strong>سورة ' + esc(Q.surahName(n + 1)) + '</strong></a>' : '<span></span>';
+
+    main.innerHTML =
+      '<header class="shead">' +
+      '<div class="shead__badge"><span class="amark__ring">' + Q.rosette() + '</span><b class="shead__n">' + ar(n) + '</b></div>' +
+      '<h1>سورة ' + esc(meta.name) + '</h1>' +
+      '<p class="shead__meta">' + esc(meta.place) + '<i>·</i>' + ar(meta.verses) + ' آية<i>·</i>ترتيب النزول ' + ar(meta.order) + '</p>' +
+      A.ORN + '</header>' +
+      '<div class="tools">' +
+      '<div class="seg" role="group" aria-label="طريقة العرض">' +
+      '<button type="button" data-mode="mushaf" aria-pressed="' + (Q.state.settings.mode === 'mushaf') + '">المصحف</button>' +
+      '<button type="button" data-mode="tafsir" aria-pressed="' + (Q.state.settings.mode === 'tafsir') + '">مع التفسير</button>' +
+      '</div>' +
+      '<label class="tools__style"><span>الرسم</span><select id="styleSel" aria-label="رسم النص">' +
+      Q.STYLES.map(function (st) {
+        return '<option value="' + st.id + '"' + (st.id === styleId ? ' selected' : '') + '>' + esc(st.label) + '</option>';
+      }).join('') + '</select></label>' +
+      '<button class="tools__tj" type="button" data-tajweed aria-pressed="' + (tajweedOn ? 'true' : 'false') + '">التجويد</button>' +
+      (tajweedOn ? '<button class="tools__tj tools__tj--ghost" type="button" data-tjlegend>دليل الألوان</button>' : '') +
+      '<div class="tools__size">' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-size="-1" aria-label="تصغير الخط"><span dir="ltr">A−</span></button>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-size="1" aria-label="تكبير الخط"><span dir="ltr">A+</span></button>' +
+      '</div>' +
+      '<form class="tools__jump" id="jump"><label for="jumpn">انتقل إلى آية</label>' +
+      '<input id="jumpn" name="a" type="number" inputmode="numeric" min="1" max="' + meta.verses + '" placeholder="رقم">' +
+      '<button type="submit">اذهب</button></form>' +
+      '</div>' +
+      (textWarn ? '<p class="warn">' + esc(textWarn) + '</p>' : '') +
+      '<div class="page mode-' + Q.state.settings.mode + ' style-' + styleId + (tajweedOn ? ' is-tajweed' : '') +
+        ' surah-' + (meta.verses > 100 ? 'long' : meta.verses > 20 ? 'mid' : 'short') + '" id="page">' +
+      '<span class="ribbon" aria-hidden="true"><i></i><b></b></span>' +
+      '<span class="lamp" aria-hidden="true"></span>' +
+      (meta.bismillahPre ? '<div class="bism-wrap"><span class="bism__rule" aria-hidden="true"></span>' +
+        '<p class="bismillah">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>' + A.ORN + '</div>' : '') +
+      '<div class="ayat" id="ayat">' + bodyHtml() + '</div>' +
+      '<div class="surah-end"><span class="surah-end__orn" aria-hidden="true">' + ENDORN + '</span>' +
+      '<p>انتهت سورة ' + esc(meta.name) + '</p></div></div>' +
+      '<nav class="pager">' + prev + next + '</nav>' +
+      A.footer();
+
+    var pageEl = document.getElementById('page');
+    var ayatEl = document.getElementById('ayat');
+    A.bindSettings(main);
+
+    var styleSel = document.getElementById('styleSel');
+    if (styleSel) styleSel.addEventListener('change', function () {
+      Q.setSetting('style', styleSel.value);
+      A.viewReader(n, readerState.a || 0);
+    });
+    main.querySelectorAll('[data-tajweed]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.setSetting('tajweed', !Q.state.settings.tajweed);
+        A.viewReader(n, readerState.a || 0);
+      });
+    });
+    main.querySelectorAll('[data-tjlegend]').forEach(function (b) {
+      b.addEventListener('click', function () { openTajweedLegend(); });
+    });
+
+    main.querySelector('.seg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]');
+      if (!b) return;
+      if (b.dataset.mode === Q.state.settings.mode) return;
+      Q.setSetting('mode', b.dataset.mode);
+      $$('.seg button', main).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      pageEl.className = 'page mode-' + Q.state.settings.mode + ' style-' + Q.state.settings.style +
+        (Q.state.settings.tajweed ? ' is-tajweed' : '') + ' surah-' + (meta.verses > 100 ? 'long' : meta.verses > 20 ? 'mid' : 'short');
+      ayatEl.innerHTML = bodyHtml();
+      bindMarks();
+      observe(n, meta.verses);
+      if (readerState.a) scrollToAyah(readerState.a, false);
+    });
+
+    var jump = document.getElementById('jump');
+    jump.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var val = parseInt(jump.a.value, 10);
+      if (!val || val < 1 || val > meta.verses) { jump.a.focus(); return; }
+      history.replaceState(null, '', '#/s/' + n + '/' + val);
+      scrollToAyah(val, true);
+    });
+
+    main.addEventListener('click', function (e) {
+      var t = e.target.closest('.tafsir__toggle');
+      if (t) { t.closest('.tafsir').classList.remove('is-collapsed'); t.remove(); return; }
+      var mark = e.target.closest('.amark');
+      if (mark) { openAyahSheet(n, Number(mark.closest('.ayah').dataset.n)); return; }
+      var act = e.target.closest('.ayah__acts [data-act]');
+      if (act) {
+        var a = Number(act.closest('.ayah').dataset.n);
+        if (act.dataset.act === 'save') toggleSave(n, a, act);
+        if (act.dataset.act === 'note') openNoteSheet(n, a);
+        if (act.dataset.act === 'share') openShareSheet(n, a);
+        if (act.dataset.act === 'copy') Q.copyAyah(n, a);
+      }
+    });
+
+    function bindMarks() {
+      main.querySelectorAll('.amark').forEach(function (m) {
+        if (m.dataset.bound) return;
+        m.dataset.bound = '1';
+        m.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openAyahSheet(n, Number(m.closest('.ayah').dataset.n));
+          }
+        });
+      });
+    }
+    bindMarks();
+
+    document.getElementById('bar').onclick = function (e) {
+      var b = e.target.closest('[data-bar-act]');
+      if (!b) return;
+      if (b.dataset.barAct === 'play-surah') { Q.audio.play(n, readerState.a || 1); }
+      if (b.dataset.barAct === 'settings') A.openSettingsSheet();
+    };
+
+    Q.audio.onChange = function (cur, playing) {
+      $$('.ayah.is-playing').forEach(function (el) { el.classList.remove('is-playing'); });
+      if (!cur || cur.s !== n) return;
+      var el = document.getElementById('a' + cur.a);
+      if (!el) return;
+      el.classList.add('is-playing');
+      var r = el.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight - 90) {
+        window.scrollTo({ top: r.top + window.pageYOffset - 100, behavior: 'smooth' });
+      }
+      if (playing) { readerState.a = cur.a; Q.setLast(n, cur.a); }
+    };
+
+    observe(n, meta.verses);
+    Q.observeReveal(main);
+    // the sheet lifts and the gutter shadow slides with the finger, not after it
+    readerState.pageTurn = bindPageTurn(pageEl);
+    placeMargins(pageEl);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { placeMargins(pageEl); });
+    window.addEventListener('resize', function () { placeMargins(pageEl); }, { passive: true });
+    var turning = main.querySelectorAll('.amark');
+    for (var mi = 0; mi < turning.length && mi < 80; mi++) turning[mi].classList.add('amark--turn');
+    if (ayah) scrollToAyah(ayah, false);
+
+    showFrontis(meta, n);
+  };
+
+  // the marginal marks sit on the page frame, level with the ayah they belong to
+  function placeMargins(pageEl) {
+    if (!pageEl) return;
+    var pr = pageEl.getBoundingClientRect();
+    $$('.marg', pageEl).forEach(function (m) {
+      if (!m._host) m._host = m.closest('.ayah') || m.parentElement;
+      var host = m._host;
+      if (!host) return;
+      var rects = host.getClientRects();
+      var r0 = rects && rects.length ? rects[0] : host.getBoundingClientRect();
+      var top = Math.round(r0.top - pr.top + (r0.height - 17) / 2);
+      if (m.parentElement !== pageEl) pageEl.appendChild(m);
+      m.style.top = top + 'px';
+    });
+  }
+
+  function bindPageTurn(pageEl) {
+    if (!Q.motionOK() || !pageEl) return function () {};
+    // the ribbon and the night lamp belong to the viewport, not to the page:
+    // the page carries a transform, so anything fixed inside it scrolls away.
+    var rib = pageEl.querySelector('.ribbon'), lamp = pageEl.querySelector('.lamp');
+    $$('body > .ribbon, body > .lamp').forEach(function (n) { n.remove(); });
+    if (rib) document.body.appendChild(rib);
+    if (lamp) document.body.appendChild(lamp);
+    // the ribbon rides just outside the page edge, so it never fights the frame rules
+    function placeRib() {
+      if (!rib) return;
+      var pr = pageEl.getBoundingClientRect();
+      rib.style.left = Math.max(1, Math.round(pr.left - 12)) + 'px';
+    }
+    placeRib();
+    window.addEventListener('resize', placeRib, { passive: true });
+    var lift = 0, turn = 0, raf = null, idle = null, lastY = window.pageYOffset;
+    function apply() {
+      raf = null;
+      pageEl.style.setProperty('--turn', turn.toFixed(3));
+      document.documentElement.style.setProperty('--turn', turn.toFixed(3));
+      pageEl.style.setProperty('--lift', lift.toFixed(3));
+    }
+    function queue() { if (!raf) raf = requestAnimationFrame(apply); }
+    function onScroll() {
+      var y = window.pageYOffset;
+      var dy = y - lastY;
+      lastY = y;
+      var r = pageEl.getBoundingClientRect();
+      var span = Math.max(1, r.height - window.innerHeight * 0.35);
+      turn = Math.max(0, Math.min(1, (window.innerHeight * 0.5 - r.top) / span));
+      lift = Math.max(lift, Math.min(1, Math.abs(dy) / 36));
+      queue();
+      clearTimeout(idle);
+      idle = setTimeout(function () { lift = 0; queue(); }, 150);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return function () {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', placeRib);
+      clearTimeout(idle);
+      if (raf) cancelAnimationFrame(raf);
+      if (rib && rib.parentNode) rib.parentNode.removeChild(rib);
+      if (lamp && lamp.parentNode) lamp.parentNode.removeChild(lamp);
+    };
+  }
+
+  function scrollToAyah(n, smooth) {
+    var el = document.getElementById('a' + n);
+    if (!el) return;
+    $$('.ayah.is-target').forEach(function (a) { a.classList.remove('is-target'); });
+    el.classList.add('is-target');
+    var go = function () {
+      var y = el.getBoundingClientRect().top + window.pageYOffset - 84;
+      window.scrollTo({ top: Math.max(0, y), behavior: smooth === false ? 'instant' : 'smooth' });
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(go).catch(go);
+    else go();
+  }
+
+  function observe(n, count) {
+    if (readerState.observer) readerState.observer.disconnect();
+    var timer = null;
+    readerState.observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var a = Number(en.target.dataset.n);
+        if (readerState.a === a) return;
+        readerState.a = a;
+        clearTimeout(timer);
+        timer = setTimeout(function () { Q.setLast(n, a); }, 450);
+      });
+    }, { rootMargin: '-35% 0px -55% 0px', threshold: 0 });
+    $$('.ayah').forEach(function (el) { readerState.observer.observe(el); });
+  }
+
+  function toggleSave(n, a, btn) {
+    var now = Q.toggleSave(n, a);
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(now));
+      btn.innerHTML = (now ? Q.icons.bookmarkOn : Q.icons.bookmark) + (now ? 'محفوظة' : 'حفظ');
+    }
+    // saving is confirmed by a drawn rosette that blooms once and dissolves
+    if (now) Q.ornamentPing();
+    else Q.toast('تم إزالة الحفظ');
+  }
+  A.toggleSave = toggleSave;
+
+  /* ---------------- tajweed legend ---------------- */
+
+  function openTajweedLegend() {
+    var rows = Q.TAJWEED_ORDER.map(function (code) {
+      var r = Q.TAJWEED[code];
+      return '<li class="tjrow"><span class="tjsw" style="background:' + r.color + (r.ghost ? ';opacity:.5' : '') + '"></span>' +
+        '<span class="tjrow__t">' + esc(r.label) + '</span></li>';
+    }).join('');
+    Q.openSheet(
+      '<div class="sheet__head"><h2>دليل ألوان التجويد</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
+      '<p class="sheet__sub">الأحكام مأخوذة من مصدر نصّي جاهز (alquran.cloud — quran-tajweed)، ولم نصنّفها بأنفسنا.</p>' +
+      '<ul class="tjlegend">' + rows + '</ul>' +
+      '<p class="tjlegend__foot">التلوين يبيّن موضع الحكم، وللحكم الدقيق راجع مصحفًا مجوّدًا أو معلّمًا.</p>',
+      { label: 'دليل ألوان التجويد' });
+  }
+
+  /* ---------------- ayah sheet ---------------- */
+
+  function openAyahSheet(s, a) {
+    var saved = Q.isSaved(s, a);
+    var note = Q.noteOf(s, a);
+    var html =
+      '<div class="sheet__head"><h2>سورة ' + esc(Q.surahName(s)) + ' · الآية ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
+      '<div class="sheet-actions">' +
+      '<button type="button" data-do="save">' + (saved ? Q.icons.bookmarkOn : Q.icons.bookmark) +
+      '<span>' + (saved ? 'إزالة الحفظ' : 'حفظ الآية') + '<small>يرجع لها في المحفوظات</small></span></button>' +
+      '<button type="button" data-do="note">' + Q.icons.note +
+      '<span>' + (note ? 'تعديل الملاحظة' : 'دوّن ملاحظة تدبر') + '<small>' + (note ? esc(note.text.slice(0, 48)) + '…' : 'محفوظة على جهازك فقط') + '</small></span></button>' +
+      '<button type="button" data-do="share">' + Q.icons.share + '<span>مشاركة كصورة<small>مربع أو ستوري، بجودة عالية</small></span></button>' +
+      '<button type="button" data-do="copy">' + Q.icons.copy + '<span>نسخ الآية<small>مع اسم السورة ورقم الآية</small></span></button>' +
+      '<button type="button" data-do="play">' + Q.icons.play + '<span>تلاوة من هنا<small>' + esc(Q.reciterLabel() || 'القارئ المختار') + '</small></span></button>' +
+      '</div>';
+    var sheet = Q.openSheet(html, { label: 'خيارات الآية' });
+    sheet.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-do]');
+      if (!b) return;
+      var d = b.dataset.do;
+      if (d === 'save') {
+        var now = Q.toggleSave(s, a);
+        var btn = document.querySelector('.ayah[data-n="' + a + '"] .ayah__acts [data-act="save"]');
+        if (btn) { btn.setAttribute('aria-pressed', String(now)); btn.innerHTML = (now ? Q.icons.bookmarkOn : Q.icons.bookmark) + (now ? 'محفوظة' : 'حفظ'); }
+        if (now) { Q.ornamentPing(); Q.closeSheet(); }
+        else {
+          var fromSave = b.getBoundingClientRect();
+          Q.closeSheet();
+          Q.binDrop({
+            slips: [{ text: 'سورة ' + Q.surahName(s) + ' · ' + ar(a), from: fromSave }],
+            done: function () { Q.toast('تم إزالة الحفظ'); }
+          });
+        }
+      }
+      if (d === 'note') { Q.closeSheet(); openNoteSheet(s, a); }
+      if (d === 'share') { Q.closeSheet(); openShareSheet(s, a); }
+      if (d === 'copy') { Q.copyAyah(s, a); Q.closeSheet(); }
+      if (d === 'play') { Q.audio.play(s, a); Q.closeSheet(); }
+    });
+  }
+  A.openAyahSheet = openAyahSheet;
+
+  /* ---------------- note sheet ---------------- */
+
+  function openNoteSheet(s, a) {
+    var note = Q.noteOf(s, a);
+    var sheet = Q.openSheet(
+      '<div class="sheet__head"><h2>ملاحظة على سورة ' + esc(Q.surahName(s)) + ' · ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
+      '<p class="hint" style="margin:0 0 var(--sp-3)">خاطرة أو تدبر أو سؤال. تفضل على جهازك، مفيش حساب ولا رفع لأي مكان.</p>' +
+      '<textarea class="note-box" id="noteBox" placeholder="اكتب اللي فهمته من الآية…">' + esc(note ? note.text : '') + '</textarea>' +
+      '<div class="sheet__foot"><button class="btn btn--primary" type="button" data-save style="flex:1">حفظ الملاحظة</button>' +
+      (note ? '<button class="btn" type="button" data-del aria-label="حذف">' + Q.icons.trash + ' حذف</button>' : '') +
+      '</div>', { label: 'ملاحظة' });
+
+    sheet.querySelector('[data-close]').addEventListener('click', Q.closeSheet);
+    sheet.querySelector('[data-save]').addEventListener('click', function () {
+      Q.saveNote(s, a, sheet.querySelector('#noteBox').value);
+      Q.toast('تم حفظ الملاحظة');
+      Q.closeSheet();
+    });
+    var del = sheet.querySelector('[data-del]');
+    if (del) del.addEventListener('click', function () {
+      var box = sheet.querySelector('#noteBox');
+      var from = box ? box.getBoundingClientRect() : del.getBoundingClientRect();
+      var txt = box && box.value.trim() ? box.value.trim().slice(0, 24) : 'ملاحظة على ' + ar(a);
+      Q.saveNote(s, a, '');
+      Q.closeSheet();
+      Q.binDrop({ slips: [{ text: txt, from: from }], done: function () { Q.toast('تم حذف الملاحظة'); } });
+    });
+  }
+  A.openNoteSheet = openNoteSheet;
+
+  /* ---------------- share sheet ---------------- */
+
+  function openShareSheet(s, a) {
+    var opt = Q.J.read('q.share', { ratio: '1:1', theme: 'ivory', tafsir: false });
+    var sheet = Q.openSheet(
+      '<div class="sheet__head"><h2>مشاركة سورة ' + esc(Q.surahName(s)) + ' · ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
+      '<div class="share-preview"><canvas id="shareCanvas" width="1440" height="1440"></canvas></div>' +
+      '<div class="share-opts">' +
+      '<div class="seg" id="ratioSeg"><button type="button" data-ratio="1:1">مربع</button><button type="button" data-ratio="9:16">ستوري</button></div>' +
+      '<div class="seg" id="themeSeg"><button type="button" data-theme-card="ivory">عاجي</button><button type="button" data-theme-card="emerald">زمردي</button></div>' +
+      '<button class="btn btn--sm" type="button" data-taf-toggle>' + (opt.tafsir ? 'بدون سطر تفسير' : 'مع سطر تفسير') + '</button>' +
+      '</div>' +
+      '<div class="sheet__foot">' +
+      '<button class="btn btn--primary" type="button" data-dl style="flex:1">' + Q.icons.download + ' حفظ الصورة</button>' +
+      '<button class="btn" type="button" data-copy>' + Q.icons.copy + ' نسخ النص</button></div>' +
+      '<p class="hint">الصورة بتترسم على جهازك، مفيش رفع لأي سيرفر.</p>',
+      { label: 'مشاركة' });
+
+    var canvas = sheet.querySelector('#shareCanvas');
+    function paint() {
+      Q.J.write('q.share', opt);
+      $$('#ratioSeg button', sheet).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ratio === opt.ratio)); });
+      $$('#themeSeg button', sheet).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeCard === opt.theme)); });
+      Q.renderShare(canvas, { s: s, a: a, ratio: opt.ratio, theme: opt.theme, tafsir: opt.tafsir });
+    }
+    paint();
+
+    sheet.querySelector('[data-close]').addEventListener('click', Q.closeSheet);
+    sheet.querySelector('#ratioSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ratio]'); if (!b) return;
+      opt.ratio = b.dataset.ratio; paint();
+    });
+    sheet.querySelector('#themeSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-theme-card]'); if (!b) return;
+      opt.theme = b.dataset.themeCard; paint();
+    });
+    sheet.querySelector('[data-taf-toggle]').addEventListener('click', function (e) {
+      opt.tafsir = !opt.tafsir;
+      e.currentTarget.textContent = opt.tafsir ? 'بدون سطر تفسير' : 'مع سطر تفسير';
+      paint();
+    });
+    sheet.querySelector('[data-dl]').addEventListener('click', function () {
+      canvas.toBlob(function (blob) {
+        if (!blob) { Q.toast('تعذّر إنشاء الصورة'); return; }
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'ayah-' + s + '-' + a + '-' + opt.ratio.replace(':', 'x') + '.png';
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+        Q.toast('تم حفظ الصورة');
+      }, 'image/png');
+    });
+    sheet.querySelector('[data-copy]').addEventListener('click', function () { Q.copyAyah(s, a); });
+  }
+  A.openShareSheet = openShareSheet;
+  A.getReaderAyah = function () { return readerState.a || 0; };
+})(window.App);

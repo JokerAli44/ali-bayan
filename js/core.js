@@ -1,0 +1,1027 @@
+/* ============================================================
+   core.js — shared state, data, audio, sheets, share image
+   ============================================================ */
+window.Q = (function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var AR = '٠١٢٣٤٥٦٧٨٩';
+  function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return AR[+d]; }); }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function norm(s) {
+    return String(s || '')
+      .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g, '')
+      .replace(/\u0622|\u0623|\u0625|\u0671/g, '\u0627')
+      .replace(/\u0624/g, '\u0648').replace(/\u0626|\u06CC/g, '\u064A')
+      .replace(/\u0621/g, '')
+      .replace(/[^\u0621-\u064A\s]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function pad3(n) { return String(n).padStart(3, '0'); }
+  function stripTags(html) {
+    var d = document.createElement('div');
+    d.innerHTML = html || '';
+    var t = d.textContent || '';
+    if (t.indexOf('<') !== -1) {
+      // source text can carry escaped markup ('&lt;span&gt;'); decode once more
+      var d2 = document.createElement('div');
+      d2.innerHTML = t;
+      t = d2.textContent || '';
+    }
+    return t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function store(k, fb) {
+    try { var v = localStorage.getItem(k); return v === null ? fb : v; } catch (e) { return fb; }
+  }
+  function save(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function loadJSON(k, fb) {
+    try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; }
+  }
+
+  var J = {
+    read: loadJSON,
+    write: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* ---------------- state ---------------- */
+
+  var SIZES = [0.85, 1, 1.15, 1.3, 1.5];
+  var state = {
+    meta: null,
+    surahs: null,
+    juz: null,
+    cache: new Map(),
+    search: null,
+    settings: {
+      theme: document.documentElement.dataset.theme || 'day',
+      ornament: store('q.ornament', 'rich'),
+      frame: store('q.frame', '1'),
+      size: Number(store('q.size', '1')) || 1,
+      mode: store('q.mode', 'mushaf'),
+      tafsir: store('q.tafsir', 'muyassar'),
+      reciter: store('q.reciter', 'ar.alafasy'),
+      style: store('q.style', 'uthmani'),
+      tajweed: (store('q.tajweed', '0') === '1' || store('q.tajweed', 'false') === 'true' ? true : (store('q.tajweed', '0') === 'true'))
+    },
+    last: J.read('q.last', null),
+    bookmarks: J.read('q.bookmarks', []),
+    notes: J.read('q.notes', {})
+  };
+  if (!Array.isArray(state.bookmarks)) state.bookmarks = [];
+  if (!state.notes || typeof state.notes !== 'object') state.notes = {};
+  if (SIZES.indexOf(state.settings.size) === -1) state.settings.size = 1;
+  if (state.settings.mode !== 'tafsir') state.settings.mode = 'mushaf';
+  if (['uthmani', 'indopak', 'simple'].indexOf(state.settings.style) === -1) state.settings.style = 'uthmani';
+
+  var THEMES = [
+    { id: 'day', label: 'نهاري', note: 'ورق فاتح وحبر دافئ' },
+    { id: 'warm', label: 'ورقي دافئ', note: 'ورق مائل للأصفر' },
+    { id: 'night', label: 'ليلي', note: 'خلفية داكنة هادية' },
+    { id: 'contrast', label: 'تباين عالٍ', note: 'أوضح قراءة ممكنة' }
+  ];
+  var THEME_IDS = ['day', 'warm', 'night', 'contrast'];
+  var ORNAMENTS = [
+    { id: 'simple', label: 'بسيط', note: 'خطوط رفيعة فقط' },
+    { id: 'rich', label: 'غني', note: 'زخرفة كاملة' }
+  ];
+  function applyTheme() {
+    var t = THEME_IDS.indexOf(state.settings.theme) === -1 ? 'day' : state.settings.theme;
+    var root = document.documentElement;
+    root.dataset.theme = t;
+    root.dataset.mode = (t === 'night') ? 'dark' : 'light';
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', t === 'night' ? '#0c1613' : (t === 'warm' ? '#f3e8d2' : (t === 'contrast' ? '#ffffff' : '#0d4436')));
+    applyOrnament();
+  }
+  function applyOrnament() {
+    var root = document.documentElement;
+    root.dataset.orn = state.settings.ornament === 'simple' ? 'simple' : 'rich';
+    root.dataset.frame = String(state.settings.frame) === '0' ? 'off' : 'on';
+  }
+  function setOrnament(v) { state.settings.ornament = v; save('q.ornament', v); applyOrnament(); }
+  function setFrame(v) { state.settings.frame = v ? '1' : '0'; save('q.frame', state.settings.frame); applyOrnament(); }
+  function applySize() {
+    document.documentElement.style.setProperty('--q-scale', state.settings.size);
+  }
+  var themeTimer = null;
+  function setTheme(t) {
+    state.settings.theme = t; save('q.theme', t);
+    if (!motionOK()) { applyTheme(); return; }
+    // a snapshot cross-fade of the whole palette: no colour passes through mud
+    if (document.startViewTransition) {
+      try { document.startViewTransition(applyTheme); return; } catch (e) {}
+    }
+    var root = document.documentElement;
+    root.classList.add('theming');
+    applyTheme();
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(function () { root.classList.remove('theming'); }, 440);
+  }
+  function toggleTheme() { setTheme(state.settings.theme === 'night' ? 'day' : 'night'); }
+  function stepSize(dir) {
+    var i = SIZES.indexOf(state.settings.size);
+    if (i === -1) i = 1;
+    i = Math.min(SIZES.length - 1, Math.max(0, i + dir));
+    state.settings.size = SIZES[i];
+    save('q.size', state.settings.size);
+    applySize();
+  }
+  function setSetting(k, v) {
+    state.settings[k] = v;
+    save('q.' + k, k === 'tajweed' ? (v ? '1' : '0') : v);
+  }
+
+  /* ---------------- data ---------------- */
+
+  async function getJSON(path) {
+    var res = await fetch(path, { cache: 'force-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' — ' + path);
+    return res.json();
+  }
+  async function getMeta() {
+    if (state.meta) return state.meta;
+    var d = await getJSON('data/surahs.json');
+    state.meta = d; state.surahs = d.surahs;
+    return d;
+  }
+  async function getJuz() {
+    if (state.juz) return state.juz;
+    state.juz = await getJSON('data/juz.json');
+    return state.juz;
+  }
+  async function getSurah(n) {
+    if (state.cache.has(n)) return state.cache.get(n);
+    var d = await getJSON('data/surah/' + pad3(n) + '.json');
+    if (!d || !d.verses || !d.verses.length) throw new Error('empty surah payload');
+    state.cache.set(n, d);
+    return d;
+  }
+
+  /* ---------------- text editions + tajweed ---------------- */
+
+  var STYLES = [
+    { id: 'uthmani', label: 'عثماني', note: 'الرسم العثماني — خط أميري قرآن', font: 'Amiri Quran', file: 'fonts/amiri-quran-0.woff2' },
+    { id: 'indopak', label: 'إندوباك', note: 'رسم إندوباك — خط شهرزاد', font: 'Scheherazade New', file: 'fonts/scheherazade-400.woff2' },
+    { id: 'simple', label: 'مبسّط', note: 'إملائي مبسّط — خط نسخ', font: 'Noto Naskh Arabic', file: 'fonts/naskh-400.woff2' }
+  ];
+  function styleInfo(id) {
+    for (var i = 0; i < STYLES.length; i++) if (STYLES[i].id === id) return STYLES[i];
+    return STYLES[0];
+  }
+
+  var edCache = new Map(), tjCache = new Map();
+  async function getEdition(n, style) {
+    style = style || state.settings.style;
+    if (style === 'uthmani') {
+      var su = await getSurah(n);
+      return { n: n, v: su.verses.map(function (x) { return x.text; }) };
+    }
+    var k = style + ':' + n;
+    if (edCache.has(k)) return edCache.get(k);
+    var d = await getJSON('data/edition/' + style + '/' + pad3(n) + '.json');
+    if (!d || !d.v || !d.v.length) throw new Error('empty edition payload');
+    edCache.set(k, d);
+    return d;
+  }
+  async function getTajweed(n) {
+    if (tjCache.has(n)) return tjCache.get(n);
+    var d = await getJSON('data/tajweed/' + pad3(n) + '.json');
+    if (!d || !d.v || !d.v.length) throw new Error('empty tajweed payload');
+    tjCache.set(n, d);
+    return d;
+  }
+
+  // rule codes come from the source markup (alquran.cloud quran-tajweed);
+  // nothing here classifies a letter, it only names and colours a given code
+  var TAJWEED = {
+    h: { label: 'همزة الوصل', color: '#8b8270', ghost: 1 },
+    l: { label: 'لام شمسية', color: '#8b8270', ghost: 1 },
+    s: { label: 'حرف زائد لا يُنطق', color: '#8b8270', ghost: 1 },
+    n: { label: 'مدّ طبيعي (حركتان)', color: '#537fff' },
+    p: { label: 'مدّ جائز (بدل / عارض)', color: '#4050ff' },
+    o: { label: 'مدّ واجب (متصل / منفصل)', color: '#2144c1' },
+    m: { label: 'مدّ لازم', color: '#000ebd' },
+    q: { label: 'قلقلة', color: '#dd0008' },
+    f: { label: 'إخفاء', color: '#9400a8' },
+    c: { label: 'إخفاء شفوي', color: '#d500b7' },
+    w: { label: 'إدغام شفوي', color: '#58b800' },
+    i: { label: 'إقلاب', color: '#26bffd' },
+    a: { label: 'إدغام بغنة', color: '#169200' },
+    u: { label: 'إدغام بغير غنة', color: '#0f6b00' },
+    d: { label: 'إدغام متجانسين', color: '#7a7a7a' },
+    g: { label: 'غنة', color: '#ff7e1e' }
+  };
+  var TAJWEED_ORDER = ['n', 'p', 'o', 'm', 'q', 'g', 'f', 'c', 'w', 'i', 'a', 'u', 'd', 'h', 'l', 's'];
+
+  function tajweedHtml(markup) {
+    var i = 0;
+    function parse() {
+      var out = '';
+      while (i < markup.length) {
+        var ch = markup.charAt(i);
+        if (ch === ']') { i++; return out; }
+        if (ch === '[') {
+          i++;
+          var code = markup.charAt(i); i++;
+          if (markup.charAt(i) === ':') { while (i < markup.length && markup.charAt(i) !== '[') i++; }
+          if (markup.charAt(i) !== '[') continue;
+          i++;
+          var inner = parse();
+          out += TAJWEED[code]
+            ? '<span class="tj tj-' + code + '">' + inner + '</span>'
+            : inner;
+        } else { out += esc(ch); i++; }
+      }
+      return out;
+    }
+    return parse();
+  }
+
+  /* ---------------- offline pack ---------------- */
+
+  var OFFLINE_CACHE = 'quran-offline-v1';
+  var SHELL_FILES = [
+    './', 'index.html', 'css/style.css',
+    'js/core.js', 'js/views.js', 'js/reader.js', 'js/router.js',
+    'data/surahs.json', 'data/juz.json', 'data/search.json',
+    'fonts/amiri-quran-0.woff2',
+    'fonts/scheherazade-400.woff2', 'fonts/naskh-400.woff2', 'fonts/naskh-600.woff2',
+    'fonts/plex-400.woff2', 'fonts/plex-500.woff2', 'fonts/plex-600.woff2'
+  ];
+
+  function offlineInfo() {
+    var m = J.read('q.offline', null);
+    return m && m.files ? m : null;
+  }
+  async function hasOfflineCache() {
+    if (!('caches' in window)) return false;
+    try { return !!(await caches.has(OFFLINE_CACHE)); } catch (e) { return false; }
+  }
+  async function clearOffline() {
+    if ('caches' in window) { try { await caches.delete(OFFLINE_CACHE); } catch (e) {} }
+    drop('q.offline');
+  }
+
+  async function downloadOffline(onProgress) {
+    if (!('caches' in window)) throw new Error('المتصفح لا يدعم التخزين دون اتصال');
+    var style = state.settings.style;
+    var files = SHELL_FILES.slice();
+    for (var i = 1; i <= 114; i++) {
+      files.push('data/surah/' + pad3(i) + '.json');                       // نص + تفسير
+      if (style !== 'uthmani') files.push('data/edition/' + style + '/' + pad3(i) + '.json');
+      if (state.settings.tajweed) files.push('data/tajweed/' + pad3(i) + '.json');
+    }
+    var cache = await caches.open(OFFLINE_CACHE);
+    var bytes = 0, done = 0, failed = 0;
+    for (var f = 0; f < files.length; f++) {
+      var url = new URL(files[f], location.href).href;
+      try {
+        var res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var buf = await res.clone().arrayBuffer();
+        bytes += buf.byteLength;
+        await cache.put(url, res);
+      } catch (e) { failed++; }
+      done++;
+      if (onProgress) onProgress({ done: done, total: files.length, bytes: bytes, failed: failed });
+    }
+    if (failed > files.length / 4) throw new Error('تعذّر تحميل ' + failed + ' ملفًا');
+    var info = { style: style, tajweed: state.settings.tajweed, files: files.length - failed,
+                 bytes: bytes, at: new Date().toISOString() };
+    J.write('q.offline', info);
+    return info;
+  }
+
+  function fmtBytes(b) {
+    if (!b) return '٠';
+    if (b < 1048576) return ar(Math.round(b / 1024)) + ' كيلوبايت';
+    return ar((b / 1048576).toFixed(1)).replace('.', '٫') + ' ميجابايت';
+  }
+
+
+  async function getSearch() {
+    if (state.search) return state.search;
+    state.search = await getJSON('data/search.json');
+    return state.search;
+  }
+  function surahMeta(n) { return (state.surahs && state.surahs[n - 1]) || null; }
+  function surahName(n) { var s = surahMeta(n); return s ? s.name : ar(n); }
+  function offset(n) { var s = surahMeta(n); return s ? s.offset : 0; }
+  function key(s, a) { return s + ':' + a; }
+
+  /* ---------------- bookmarks + notes ---------------- */
+
+  function isSaved(s, a) {
+    return state.bookmarks.some(function (b) { return b.s === s && b.a === a; });
+  }
+  function toggleSave(s, a) {
+    if (isSaved(s, a)) {
+      state.bookmarks = state.bookmarks.filter(function (b) { return !(b.s === s && b.a === a); });
+      J.write('q.bookmarks', state.bookmarks);
+      return false;
+    }
+    state.bookmarks.unshift({ s: s, a: a, ts: Date.now() });
+    state.bookmarks = state.bookmarks.slice(0, 300);
+    J.write('q.bookmarks', state.bookmarks);
+    return true;
+  }
+  function noteOf(s, a) { return state.notes[key(s, a)] || null; }
+  function saveNote(s, a, text) {
+    var k = key(s, a);
+    text = (text || '').trim();
+    if (!text) { delete state.notes[k]; }
+    else { state.notes[k] = { text: text, ts: Date.now() }; }
+    J.write('q.notes', state.notes);
+  }
+  function notesCount() { return Object.keys(state.notes).length; }
+  function setLast(s, a) {
+    state.last = { s: s, a: a };
+    J.write('q.last', state.last);
+  }
+
+  /* ---------------- icons ---------------- */
+
+  var I = {
+    fihrist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6.2 5v14.2"/><path d="M10 7.4h9.2M10 12h9.2M10 16.6h6.4"/><path d="M6.2 3.2l1.5 1.6-1.5 1.6-1.5-1.6z" fill="currentColor" stroke="none"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.6 1.6 0 0 0-1.6-1.6H4Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.6 1.6 0 0 1 1.6-1.6H20Z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.3"/><path d="M16 16l4.2 4.2"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4h11v16.5L12 16.4l-5.5 4.1Z"/></svg>',
+    bookmarkOn: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.5 4h11v16.5L12 16.4l-5.5 4.1Z"/></svg>',
+    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14v10L14.5 19H5Z"/><path d="M14.5 19v-4.5H19"/><path d="M8.5 9h7M8.5 12.5h4"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12Z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l6 6-6 6"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 8h7.2M16.4 8H20"/><circle cx="13.8" cy="8" r="2.4"/><path d="M4 16h3.6M12.8 16H20"/><circle cx="10.2" cy="16" r="2.4"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>',
+    chevronL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l6 6-6 6"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 5.5h-11v11"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11.5l4 4 4-4"/><path d="M5.5 19.5h13"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 7h14M9.5 7V5h5v2M7 7l1 12.5h8L17 7"/></svg>',
+  };
+
+  /* ---------------- toast ---------------- */
+
+  var toastTimer = null;
+  function toast(msg) {
+    var box = document.getElementById('toast');
+    document.getElementById('toastText').textContent = msg;
+    box.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { box.classList.remove('is-on'); }, 2200);
+  }
+
+  /* ---------------- sheet ---------------- */
+
+  var sheetOpen = false;
+  function openSheet(html, opts) {
+    opts = opts || {};
+    var root = document.getElementById('sheetRoot');
+    root.hidden = false;
+    root.innerHTML = '<div class="backdrop" data-close></div>' +
+      '<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="' + esc(opts.label || 'لوحة') + '">' +
+      '<div class="sheet__in"><div class="sheet__grab"></div>' + html + '</div></div>';
+    sheetOpen = true;
+    document.body.style.overflow = 'hidden';
+    var sheet = $('.sheet', root);
+    sheet.addEventListener('click', function (e) {
+      if (e.target.closest('[data-close]')) closeSheet();
+    });
+    $('.backdrop', root).addEventListener('click', closeSheet);
+    if (opts.onMount) opts.onMount(sheet);
+    setTimeout(function () { sheet.focus({ preventScroll: true }); }, 60);
+    return sheet;
+  }
+  function closeSheet() {
+    var root = document.getElementById('sheetRoot');
+    root.hidden = true;
+    root.innerHTML = '';
+    sheetOpen = false;
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && sheetOpen) closeSheet();
+  });
+
+  /* ---------------- audio ---------------- */
+
+  var audioEl = document.getElementById('audio');
+  var audio = {
+    cur: null,
+    playing: false,
+    onChange: null,
+    url: function (s, a) {
+      return 'https://cdn.islamic.network/quran/audio/128/' + state.settings.reciter + '/' + (offset(s) + a) + '.mp3';
+    },
+    play: function (s, a) {
+      audio.cur = { s: s, a: a };
+      audioEl.src = audio.url(s, a);
+      var p = audioEl.play();
+      if (p && p.catch) p.catch(function () { toast('تعذّر تشغيل التلاوة. اتأكد من الاتصال.'); });
+      audio.playing = true;
+      audio.render();
+    },
+    toggle: function () {
+      if (!audio.cur) return;
+      if (audioEl.paused) { audioEl.play(); audio.playing = true; }
+      else { audioEl.pause(); audio.playing = false; }
+      audio.render();
+    },
+    stop: function () {
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      audio.playing = false;
+      audio.cur = null;
+      audio.render();
+    },
+    step: function (d) {
+      if (!audio.cur) return;
+      var m = surahMeta(audio.cur.s);
+      var next = audio.cur.a + d;
+      if (next < 1 || next > m.verses) { audio.stop(); return; }
+      audio.play(audio.cur.s, next);
+    },
+    render: function () {
+      var p = document.getElementById('player');
+      var on = !!audio.cur;
+      p.classList.toggle('is-on', on);
+      p.setAttribute('aria-hidden', on ? 'false' : 'true');
+      if (on) {
+        var m = surahMeta(audio.cur.s);
+        document.getElementById('pTitle').textContent = 'سورة ' + surahName(audio.cur.s) + ' · الآية ' + ar(audio.cur.a);
+        document.getElementById('pSub').textContent = 'تلاوة ' + (state.meta && state.meta.reciters ? reciterLabel() : '');
+        document.getElementById('pPlay').innerHTML = audio.playing ? I.pause : I.play;
+        document.getElementById('pPlay').setAttribute('aria-label', audio.playing ? 'إيقاف مؤقت' : 'تشغيل');
+      }
+      if (audio.onChange) audio.onChange(audio.cur, audio.playing);
+    }
+  };
+  function reciterLabel() {
+    var list = (state.meta && state.meta.reciters) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === state.settings.reciter) return list[i].label;
+    return '';
+  }
+  audioEl.addEventListener('ended', function () {
+    if (!audio.cur) return;
+    var m = surahMeta(audio.cur.s);
+    if (audio.cur.a < m.verses) audio.play(audio.cur.s, audio.cur.a + 1);
+    else { audio.playing = false; audio.render(); }
+  });
+  audioEl.addEventListener('pause', function () { audio.playing = false; audio.render(); });
+  audioEl.addEventListener('play', function () { audio.playing = true; audio.render(); });
+
+  /* ---------------- copy + share image ---------------- */
+
+  function ayahText(s, a) {
+    var surah = state.cache.get(s);
+    if (!surah) return null;
+    var v = surah.verses[a - 1];
+    return v ? v.text : null;
+  }
+  async function copyAyah(s, a) {
+    var t = ayahText(s, a);
+    if (!t) { await getSurah(s); t = ayahText(s, a); }
+    var txt = t + '\n\nسورة ' + surahName(s) + ' — الآية ' + ar(a);
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('تم نسخ الآية');
+    } catch (e) {
+      var ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('تم نسخ الآية'); } catch (e2) { toast('تعذّر النسخ'); }
+      ta.remove();
+    }
+  }
+
+  var SHARE = {
+    ivory: { bg: '#fdfaf2', ink: '#1a1710', soft: '#6a6150', brass: '#ac893c', line: '#dcc596', mark: '#f1e3bd' },
+    emerald: { bg: '#083527', ink: '#f8f2e3', soft: 'rgba(248,242,227,.68)', brass: '#c5a45c', line: 'rgba(197,164,92,.55)', mark: 'rgba(197,164,92,.18)' }
+  };
+
+  function wrapLines(ctx, text, maxW) {
+    var words = String(text).split(/\s+/);
+    var lines = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var t = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(t).width <= maxW || !cur) cur = t;
+      else { lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function diamond(ctx, cx, cy, r, color) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy);
+    ctx.closePath(); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  /* the same drawn leaf the page uses, filled, with its vein */
+  function leafMark(ctx, cx, cy, h, color) {
+    var w = h * 0.64;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx + w * 0.22, cy - h / 2);
+    ctx.bezierCurveTo(cx + w * 0.98, cy - h * 0.14, cx + w * 0.74, cy + h * 0.3, cx - w * 0.2, cy + h / 2);
+    ctx.bezierCurveTo(cx - w * 0.95, cy + h * 0.16, cx - w * 0.68, cy - h * 0.26, cx + w * 0.22, cy - h / 2);
+    ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + w * 0.14, cy - h * 0.32);
+    ctx.quadraticCurveTo(cx - w * 0.12, cy, cx - w * 0.1, cy + h * 0.32);
+    ctx.globalAlpha = .55; ctx.lineWidth = Math.max(1, h * 0.05); ctx.strokeStyle = color; ctx.stroke();
+    ctx.restore();
+  }
+
+  /* a drawn leaf tucked into a frame corner: sx/sy point inward */
+  function leaf(ctx, x, y, sx, sy, color) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + sx * 16, y + sy * 2.5, x + sx * 15, y + sy * 15, x + sx * 3.4, y + sy * 17);
+    ctx.bezierCurveTo(x + sx * 1.2, y + sy * 17, x, y + sy * 13, x, y);
+    ctx.closePath();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + sx * 2.4, y + sy * 4.2);
+    ctx.quadraticCurveTo(x + sx * 7, y + sy * 9, x + sx * 5.2, y + sy * 14.4);
+    ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.restore();
+  }
+
+  async function renderShare(canvas, opt) {
+    var s = opt.s, a = opt.a, ratio = opt.ratio || '1:1', theme = opt.theme || 'ivory';
+    var surah = await getSurah(s);
+    var verse = surah.verses[a - 1];
+    var pal = SHARE[theme] || SHARE.ivory;
+    var W = ratio === '9:16' ? 1080 : 1440;
+    var H = ratio === '9:16' ? 1920 : 1440;
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    if (document.fonts && document.fonts.load) {
+      try {
+        await Promise.all([
+          document.fonts.load('400 60px "Amiri Quran"'),
+          document.fonts.load('400 40px "Amiri Quran"'),
+          document.fonts.load('400 30px "Noto Naskh Arabic"'),
+          document.fonts.load('400 24px "IBM Plex Sans Arabic"')
+        ]);
+      } catch (e) {}
+    }
+
+    ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
+
+    // frames
+    var m1 = ratio === '9:16' ? 44 : 46;
+    ctx.strokeStyle = pal.brass; ctx.lineWidth = 2;
+    ctx.strokeRect(m1, m1, W - m1 * 2, H - m1 * 2);
+    var m2 = m1 + 14;
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
+    ctx.strokeRect(m2, m2, W - m2 * 2, H - m2 * 2);
+    // corner leaves, drawn and tucked into the frame corners
+    leaf(ctx, m2, m2, 1, 1, pal.brass);
+    leaf(ctx, W - m2, m2, -1, 1, pal.brass);
+    leaf(ctx, m2, H - m2, 1, -1, pal.brass);
+    leaf(ctx, W - m2, H - m2, -1, -1, pal.brass);
+
+    // printed-mushaf corner flourishes, tucked inside the frames
+    var arcR = ratio === '9:16' ? 34 : 36;
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5;
+    [[m2, m2, 1, 1], [W - m2, m2, -1, 1], [m2, H - m2, 1, -1], [W - m2, H - m2, -1, -1]]
+      .forEach(function (c) {
+        ctx.beginPath();
+        ctx.moveTo(c[0] + c[2] * arcR, c[1]);
+        ctx.quadraticCurveTo(c[0] + c[2] * arcR * .22, c[1] + c[3] * arcR * .22, c[0], c[1] + c[3] * arcR);
+        ctx.stroke();
+      });
+
+    var pad = m2 + 60;
+    var innerW = W - pad * 2;
+    ctx.textAlign = 'center';
+    ctx.direction = 'rtl';
+
+    // header mark
+    var topY = ratio === '9:16' ? 150 : 140;
+    ctx.fillStyle = pal.brass;
+    ctx.font = '400 34px "Amiri Quran", serif';
+    ctx.fillText('القرآن الكريم', W / 2, topY);
+    var hw = ctx.measureText('القرآن الكريم').width;
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - hw / 2 - 40, topY - 11); ctx.lineTo(W / 2 - hw / 2 - 100, topY - 11);
+    ctx.moveTo(W / 2 + hw / 2 + 40, topY - 11); ctx.lineTo(W / 2 + hw / 2 + 100, topY - 11);
+    ctx.stroke();
+    leafMark(ctx, W / 2, topY + 27, 15, pal.brass);
+
+    // footer block heights
+    var showTafsir = !!opt.tafsir;
+    var tafsirText = '';
+    if (showTafsir) {
+      var src = surah.tafsirs[state.settings.tafsir] || surah.tafsirs.muyassar;
+      var g = src[verse[state.settings.tafsir === 'saadi' ? 'ts' : 'tm']];
+      tafsirText = g ? stripTags(g.text) : '';
+    }
+    var footY = H - (ratio === '9:16' ? 190 : 170);
+    var textTop = topY + 70;
+    var textBottom = footY - (showTafsir ? 190 : 70);
+
+    // ayah text: auto-fit
+    var sizes = ratio === '9:16'
+      ? [176, 156, 138, 122, 108, 96, 88, 82, 76, 70, 64, 58, 52, 46, 40, 34, 30]
+      : [150, 134, 120, 108, 96, 88, 82, 77, 72, 68, 64, 60, 56, 52, 48, 44, 40, 36, 32];
+    var avail = textBottom - textTop;
+    var chosen = null, fallback = null;
+    for (var i = 0; i < sizes.length; i++) {
+      ctx.font = '400 ' + sizes[i] + 'px "Amiri Quran", serif';
+      var lines = wrapLines(ctx, verse.text, innerW);
+      var lh = sizes[i] * 1.95;
+      if (lines.length * lh > avail) continue;
+      var cand = { size: sizes[i], lines: lines, lh: lh };
+      if (!fallback) fallback = cand;
+      // prefer a size where the last line is not a lonely word or two
+      var widest = 0, last = 0;
+      for (var wi = 0; wi < lines.length; wi++) {
+        var w = ctx.measureText(lines[wi]).width;
+        if (w > widest) widest = w;
+      }
+      last = ctx.measureText(lines[lines.length - 1]).width;
+      if (lines.length === 1 || last >= widest * 0.5) { chosen = cand; break; }
+    }
+    if (!chosen) chosen = fallback;
+    if (!chosen) {
+      ctx.font = '400 30px "Amiri Quran", serif';
+      chosen = { size: 30, lines: wrapLines(ctx, verse.text, innerW), lh: 30 * 1.95 };
+    }
+
+    var blockH = chosen.lines.length * chosen.lh;
+    var startY = textTop + Math.max(0, (textBottom - textTop - blockH) / 2) + chosen.size;
+    ctx.fillStyle = pal.ink;
+    ctx.font = '400 ' + chosen.size + 'px "Amiri Quran", serif';
+    ctx.textAlign = 'center';
+    for (var li = 0; li < chosen.lines.length; li++) {
+      ctx.fillText(chosen.lines[li], W / 2, startY + li * chosen.lh);
+    }
+
+    // rosette with the ayah number after the last line
+    var lastLine = chosen.lines[chosen.lines.length - 1];
+    var lw = ctx.measureText(lastLine).width;
+    var r = chosen.size * 0.52;
+    var cx = W / 2 - lw / 2 - r - 16;
+    var cy = startY + (chosen.lines.length - 1) * chosen.lh - chosen.size * 0.34;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.brass; ctx.lineWidth = 2; ctx.stroke();
+    // the medal is two rings, as it is on the page — not a square turned on its corner
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = pal.brass;
+    ctx.font = '500 ' + Math.round(r * 0.95) + 'px "IBM Plex Sans Arabic", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(ar(a), cx, cy + 1);
+    ctx.textBaseline = 'alphabetic';
+
+    // optional tafsir
+    if (showTafsir && tafsirText) {
+      ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(W / 2 - 60, footY - 130); ctx.lineTo(W / 2 + 60, footY - 130); ctx.stroke();
+      ctx.fillStyle = pal.soft;
+      ctx.font = '400 25px "Noto Naskh Arabic", serif';
+      var tLines = wrapLines(ctx, tafsirText, innerW - 40).slice(0, 3);
+      for (var ti = 0; ti < tLines.length; ti++) {
+        var line = tLines[ti];
+        if (ti === 2 && tLines.length === 3) {
+          line = line.replace(/\s+\S*$/, '') + ' …';
+        }
+        ctx.fillText(line, W / 2, footY - 96 + ti * 38);
+      }
+    }
+
+    // footer: a hairline with a centred diamond, then surah + ayah
+    var fy = footY - 26;
+    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - innerW / 2 + 40, fy); ctx.lineTo(W / 2 - 26, fy);
+    ctx.moveTo(W / 2 + 26, fy); ctx.lineTo(W / 2 + innerW / 2 - 40, fy);
+    ctx.stroke();
+    leafMark(ctx, W / 2, fy, 16, pal.brass);
+
+    ctx.fillStyle = pal.brass;
+    ctx.font = '400 30px "Noto Naskh Arabic", serif';
+    ctx.fillText('سورة ' + surahName(s) + ' · الآية ' + ar(a), W / 2, footY + 22);
+
+    // site mark
+    ctx.fillStyle = pal.soft;
+    ctx.font = '400 19px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('مصحف · تفسير · تلاوة', W / 2, H - m2 - 34);
+  }
+
+  /* ---------------- motion ---------------- */
+
+  // physical, decelerating motion only: nothing bounces, nothing loops,
+  // and the whole layer switches off under prefers-reduced-motion.
+  function motionOK() {
+    try { return !window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return true; }
+  }
+  var seen = {};
+  function fresh(key) {
+    if (!motionOK() || seen[key]) return false;
+    seen[key] = 1;
+    return true;
+  }
+  function countUp(el, to, dur) {
+    to = Number(to) || 0;
+    dur = dur || 720;
+    if (!motionOK()) { el.textContent = ar(to); return; }
+    var t0 = 0;
+    el.textContent = ar(0);
+    function step(ts) {
+      if (!t0) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      el.textContent = ar(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  function bindCounts(root) {
+    var els = $$('[data-count]', root || document);
+    if (!els.length) return;
+    function run(el) {
+      if (el.dataset.counted) return;
+      el.dataset.counted = '1';
+      countUp(el, el.dataset.count);
+    }
+    if (!('IntersectionObserver' in window)) { els.forEach(run); return; }
+    var io = new IntersectionObserver(function (en) {
+      en.forEach(function (e) { if (e.isIntersecting) { run(e.target); io.unobserve(e.target); } });
+    }, { threshold: .3 });
+    els.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight && r.bottom > 0) run(el);
+      else io.observe(el);
+    });
+  }
+  // entrance order: 40ms apart, capped so a 286-ayah list never feels slow
+  function stagger(root, cap) {
+    cap = cap || 8;
+    $$('.list > li, .tiles > *, .set-row, .set-col, .hit, .tjrow, .tnote, .card__rows > *', root || document).forEach(function (el, i) {
+      el.style.setProperty('--i', String(Math.min(i, cap)));
+    });
+  }
+
+  // a drawn rosette that blooms once and dissolves: confirmation, not a toast
+  function petal(rot) {
+    return '<path pathLength="100" transform="rotate(' + rot + ' 32 32)" d="M32 8.5c3.2 4.4 3.2 9.6 0 14-3.2-4.4-3.2-9.6 0-14z"/>';
+  }
+  var PING = '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" aria-hidden="true">' +
+    '<circle cx="32" cy="32" r="22" pathLength="100" stroke-opacity=".45"/>' +
+    '<circle cx="32" cy="32" r="12.5" pathLength="100"/>' +
+    petal(0) + petal(60) + petal(120) + petal(180) + petal(240) + petal(300) +
+    '<circle cx="32" cy="32" r="2.3" fill="currentColor" stroke="none"/>' +
+    '</svg>';
+  function ornamentPing(x, y) {
+    if (!motionOK()) return;
+    var d = document.createElement('div');
+    d.className = 'orn-ping';
+    d.setAttribute('aria-hidden', 'true');
+    if (!x) {
+      // never over the ayat: the seal blooms on the المحفوظات tab, where the ayah now lives
+      var cands = $$('a[href="#/saved"]'), best = null;
+      cands.forEach(function (a) {
+        var r = a.getBoundingClientRect();
+        if (r.width && (!best || r.top > best.top)) best = r;
+      });
+      if (best) { x = best.left + best.width / 2; y = best.top + best.height / 2 - 6; }
+      else { x = window.innerWidth / 2; y = window.innerHeight - 44; }
+    }
+    d.style.left = Math.round(x) + 'px';
+    d.style.top = Math.round(y) + 'px';
+    d.innerHTML = PING;
+    document.body.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000);
+  }
+
+  // an illuminated rosette for ayah numbers: two petal weights, a fine ring,
+  // an inner rule, a warm disc behind the numeral and a hairline tie to the text
+  function petal(rTip, rBase, w) {
+    var yt = 32 - rTip, yb = 32 - rBase, L = yb - yt;
+    return 'M36 ' + yt +
+      'C' + (36 + w) + ' ' + (yt + L * 0.18) + ' ' + (36 + w) + ' ' + (yb - L * 0.18) + ' 36 ' + yb +
+      'C' + (36 - w) + ' ' + (yb - L * 0.18) + ' ' + (36 - w) + ' ' + (yt + L * 0.18) + ' 36 ' + yt + 'Z';
+  }
+  function rosette() {
+    var p = '', k;
+    for (k = 0; k < 8; k++) {
+      p += '<path class="rs-o" transform="rotate(' + (k * 45 + 22.5) + ' 36 32)" ' +
+        'd="' + petal(26.0, 20.4, 2.4) + '"/>';
+    }
+    for (k = 0; k < 8; k++) {
+      p += '<path class="rs-i" transform="rotate(' + (k * 45) + ' 36 32)" ' +
+        'd="' + petal(19.2, 14.6, 1.5) + '"/>';
+    }
+    return '<svg class="rs" viewBox="0 0 74 64" fill="none" stroke="currentColor" aria-hidden="true">' +
+      '<circle class="rs-disc" cx="36" cy="32" r="14.2" stroke="none"/>' +
+      '<circle class="rs-disc2" cx="36" cy="32" r="14.2" stroke="none"/>' +
+      '<circle class="rs-rule" cx="36" cy="32" r="19.8"/>' +
+      '<circle class="rs-ring" cx="36" cy="32" r="26.4"/>' +
+      p +
+      '<path class="rs-tie" d="M62.6 32c3.4 0 5 1.8 8 1.8"/>' +
+      '</svg>';
+  }
+
+  // the page re-inks when the script, mode or size changes: one gesture, no loop
+  var inkT = null;
+  function inkPulse() {
+    if (!motionOK()) return;
+    var m = document.querySelector('main');
+    if (!m) return;
+    m.dataset.ink = '1';
+    clearTimeout(inkT);
+    setTimeout(function () { stagger(document); }, 60);
+    inkT = setTimeout(function () { m.dataset.ink = '0'; }, 900);
+  }
+
+  // the reader's bar tucks away as you read down and returns the moment you scroll up
+  var barT = null, lastY = 0;
+  function bindBarTuck() {
+    window.addEventListener('scroll', function () {
+      var bar = document.getElementById('bar');
+      if (!bar) return;
+      if (location.hash.indexOf('#/s/') !== 0) { bar.classList.remove('bar--tuck'); return; }
+      var y = window.pageYOffset || 0;
+      clearTimeout(barT);
+      if (y < 60) bar.classList.remove('bar--tuck');
+      else if (y > lastY + 8) bar.classList.add('bar--tuck');
+      else if (y < lastY - 6) bar.classList.remove('bar--tuck');
+      lastY = y;
+    }, { passive: true });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-mode],[data-tajweed],[data-size],[data-style],.switch');
+    if (t) inkPulse();
+  }, true);
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'styleSel' || e.target.id === 'tafsirSel')) inkPulse();
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindBarTuck);
+  else bindBarTuck();
+
+  /* ---------------- reveal ---------------- */
+
+  var io = null;
+  function observeReveal(root) {
+    if (!('IntersectionObserver' in window)) {
+      $$('.reveal', root).forEach(function (e) { e.classList.add('in'); });
+      return;
+    }
+    if (io) io.disconnect();
+    var items = $$('.reveal', root || document);
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.02 });
+    items.forEach(function (e) {
+      var r = e.getBoundingClientRect();
+      if (r.top < window.innerHeight * 0.98 && r.bottom > 0) e.classList.add('in');
+      else io.observe(e);
+    });
+    // never let a reveal stay hidden: after a beat, show whatever is left
+    setTimeout(function () {
+      items.forEach(function (e) { if (!e.classList.contains('in')) e.classList.add('in'); });
+    }, 900);
+  }
+
+
+  /* ---------------- the basket: a deleted thing visibly goes in ---------------- */
+
+  var BIN_SVG = '<svg class="bin__svg" viewBox="0 0 44 44" aria-hidden="true">' +
+    '<path class="bin__mouth" d="M4.4 11.6c0-2.4 7.9-4.3 17.6-4.3s17.6 1.9 17.6 4.3-7.9 4.3-17.6 4.3S4.4 14 4.4 11.6z"/>' +
+    '<path class="bin__rim" d="M5.6 14.1c4.5 2.6 28.3 2.6 32.8 0"/>' +
+    '<path class="bin__body" d="M6.2 12.2 9.4 34.2c.3 2.5 2.1 4.4 4.6 4.4h12c2.5 0 4.3-1.9 4.6-4.4l3.2-22"/>' +
+    '<path class="bin__weave" d="M8.7 22.4c7.6 2.1 19 2.1 26.6 0"/>' +
+    '<path class="bin__weave" d="M10.1 30.2c6.5 1.5 17.3 1.5 23.8 0"/>' +
+    '</svg>';
+
+  function rectOf(el) {
+    if (!el || !el.getBoundingClientRect) return null;
+    var r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    return r;
+  }
+
+  /* slips: [{ text, from: Element|DOMRect }] — each one flies from where it stood into the basket */
+  function binDrop(opts) {
+    opts = opts || {};
+    var done = opts.done || function () {};
+    var slips = opts.slips || [];
+    if (!motionOK() || !document.body) { done(); return; }
+
+    var bin = document.createElement('div');
+    bin.className = 'bin';
+    bin.setAttribute('aria-hidden', 'true');
+    bin.innerHTML = '<div class="bin__wrap">' + BIN_SVG + '</div>';
+    document.body.appendChild(bin);
+    var wrap = bin.querySelector('.bin__wrap');
+    document.body.classList.add('is-binning');
+    requestAnimationFrame(function () { bin.classList.add('is-open'); });
+
+    var mouth = wrap.getBoundingClientRect();
+    var tx = mouth.left + mouth.width / 2;
+    var ty = mouth.top + 12;
+    var delay = 0;
+
+    slips.forEach(function (slip) {
+      var from = rectOf(slip.from) || { left: tx - 40, top: ty - 130, width: 80, height: 22 };
+      var el = document.createElement('div');
+      el.className = 'bin__item';
+      el.style.left = (from.left + from.width / 2 - 40) + 'px';
+      el.style.top = (from.top + from.height / 2 - 12) + 'px';
+      el.innerHTML = '<div class="bin__slip">' + esc(slip.text || '') + '</div>';
+      document.body.appendChild(el);
+      var dx = tx - (from.left + from.width / 2);
+      var dy = ty - (from.top + from.height / 2);
+      var anim = el.animate([
+        { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1, offset: 0 },
+        { transform: 'translate(' + (dx * .5).toFixed(1) + 'px,' + (dy * .3 - 52).toFixed(1) + 'px) scale(.82) rotate(-8deg)', opacity: 1, offset: .55 },
+        { transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(.12) rotate(-24deg)', opacity: .15, offset: 1 }
+      ], { duration: 540, delay: delay, easing: 'cubic-bezier(.36,.72,.24,1)', fill: 'both' });
+      anim.onfinish = function () {
+        el.remove();
+        wrap.classList.add('is-hit');
+        setTimeout(function () { wrap.classList.remove('is-hit'); }, 360);
+      };
+      delay += 120;
+    });
+
+    setTimeout(function () {
+      bin.classList.remove('is-open');
+      setTimeout(function () {
+        bin.classList.add('is-gone');
+        done();
+        setTimeout(function () { bin.remove(); document.body.classList.remove('is-binning'); }, 300);
+      }, 210);
+    }, delay + 560);
+  }
+
+  /* ---------------- a press you can see, even on a fast tap ---------------- */
+
+  var PRESSABLE = '.btn, .iconbtn, .tile, .seg button, .themepick__b, .sheet-actions button, .field button, .tabs a, .fih__row, .row, .chip, .more, .hit, .pager a, .tools__tj, .tools__jump button, .stepper button, .amark';
+  document.addEventListener('pointerdown', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
+    if (!el) return;
+    el.classList.add('is-press');
+    clearTimeout(el._pressT);
+    el._pressT = setTimeout(function () { el.classList.remove('is-press'); }, 230);
+  }, true);
+  document.addEventListener('pointercancel', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
+    if (el) el.classList.remove('is-press');
+  }, true);
+
+  applyTheme();
+  applySize();
+
+  return {
+    $: $, $$: $$, ar: ar, esc: esc, norm: norm, pad3: pad3, stripTags: stripTags,
+    store: store, save: save, drop: drop, J: J,
+    state: state, SIZES: SIZES,
+    setTheme: setTheme, toggleTheme: toggleTheme, stepSize: stepSize, setSetting: setSetting,
+    setOrnament: setOrnament, setFrame: setFrame, THEMES: THEMES, ORNAMENTS: ORNAMENTS,
+    applyTheme: applyTheme, applySize: applySize,
+    getMeta: getMeta, getJuz: getJuz, getSurah: getSurah, getSearch: getSearch,
+    surahMeta: surahMeta, surahName: surahName, offset: offset, key: key,
+    isSaved: isSaved, toggleSave: toggleSave, noteOf: noteOf, saveNote: saveNote,
+    notesCount: notesCount, setLast: setLast,
+    icons: I, toast: toast, openSheet: openSheet, closeSheet: closeSheet, binDrop: binDrop,
+    audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
+    observeReveal: observeReveal, reciterLabel: reciterLabel,
+    motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
+    stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
+    STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,
+    TAJWEED: TAJWEED, TAJWEED_ORDER: TAJWEED_ORDER, tajweedHtml: tajweedHtml,
+    downloadOffline: downloadOffline, offlineInfo: offlineInfo, clearOffline: clearOffline,
+    hasOfflineCache: hasOfflineCache, fmtBytes: fmtBytes, OFFLINE_CACHE: OFFLINE_CACHE
+  };
+})();

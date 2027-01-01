@@ -1,0 +1,702 @@
+/* ============================================================
+   views.js — dashboard, index, saved, settings, search
+   ============================================================ */
+window.App = window.App || {};
+(function (A) {
+  'use strict';
+  var Q = window.Q, $ = Q.$, $$ = Q.$$, ar = Q.ar, esc = Q.esc;
+
+  A.FLOURISH = '<svg viewBox="0 0 52 14" width="52" height="14" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" aria-hidden="true">' +
+    '<path pathLength="100" d="M2 7h12M38 7h12" stroke-opacity=".4"/>' +
+    '<path pathLength="100" d="M22 8.6c-3.6 1.8-7.4.4-9-2-1.2-1.9.3-3.9 2.3-3.5 1.6.3 2 1.9 1.2 2.7-.7.7-1.9.3-1.9-.5"/>' +
+    '<path pathLength="100" d="M30 8.6c3.6 1.8 7.4.4 9-2 1.2-1.9-.3-3.9-2.3-3.5-1.6.3-2 1.9-1.2 2.7.7.7 1.9.3 1.9-.5"/>' +
+    '<path pathLength="100" d="M26 1.6c1.9 1.8 1.9 4.9 0 6.8-1.9-1.9-1.9-5 0-6.8z"/>' +
+    '<path pathLength="100" d="M26 10.4c1.3 1.2 1.3 2.4 0 3.2-1.3-.8-1.3-2 0-3.2z" stroke-opacity=".6"/></svg>';
+
+  A.ORN = '<svg class="orn" width="190" height="22" viewBox="0 0 190 22" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M8 11h44M138 11h44" stroke-opacity=".32"/>' +
+    '<path d="M88 14.4c-9 4.2-18.4 1-22.4-5-3-4.8.8-9.8 5.8-8.8 4 .8 5 4.8 3 6.8-1.8 1.8-4.8.8-4.8-1.2"/>' +
+    '<path d="M102 14.4c9 4.2 18.4 1 22.4-5 3-4.8-.8-9.8-5.8-8.8-4 .8-5 4.8-3 6.8 1.8 1.8 4.8.8 4.8-1.2"/>' +
+    '<path d="M95 2.4c4.9 4.7 4.9 12.6 0 17.2-4.9-4.6-4.9-12.5 0-17.2z"/>' +
+    '<path d="M95 6v10" stroke-opacity=".55"/>' +
+    '<path d="M74.5 5.4c-2.4-1-3.6-3.4-3-5.2" stroke-opacity=".6"/>' +
+    '<path d="M115.5 5.4c2.4-1 3.6-3.4 3-5.2" stroke-opacity=".6"/></svg>';
+
+  A.footer = function () {
+    return '<div class="foot">' +
+      'النص القرآني: <a href="https://api.quran.com" target="_blank" rel="noopener">Quran.com API</a> (الرسم العثماني) · ' +
+      'التفسير: الميسر والسعدي عبر <a href="https://api.quran.com" target="_blank" rel="noopener">Quran.com</a> · ' +
+      'التلاوة: <a href="https://alquran.cloud" target="_blank" rel="noopener">cdn.islamic.network</a> · ' +
+      'تحقّق النص: <bdi dir="ltr"><a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil.net</a>.</bdi><br>' +
+      'كل نص من مصدره كما هو، لا يُولَّد نص قرآني ولا تفسير. المحفوظات والملاحظات محفوظة على جهازك فقط.' +
+      '</div>';
+  };
+
+  A.errorBlock = function (title, err, retryAttr) {
+    return '<div class="err"><h2>' + esc(title) + '</h2>' +
+      '<p>الملف ماقدرش يتحمّل من المصدر' + (err && err.message ? ' (<span dir="ltr">' + esc(err.message) + '</span>)' : '') +
+      '. النص لا يُولَّد ولا يُستبدل بأي حال. اتأكد من الاتصال وجرّب تاني.</p>' +
+      '<div class="err__actions"><button class="btn btn--primary" type="button" ' + (retryAttr || 'data-retry') + '>حاول تاني</button>' +
+      '<a class="btn" href="#/">الرئيسية</a></div></div>';
+  };
+
+  A.skeleton = function (rows) {
+    var h = '';
+    for (var i = 0; i < (rows || 3); i++) h += '<div class="skel" style="width:' + (90 - i * 15) + '%"></div>';
+    return h;
+  };
+
+  /* ---------------- dashboard ---------------- */
+
+  A.viewHome = async function () {
+    A.bar({ home: true });
+    A.tabs('home');
+    var hero = document.getElementById('hero');
+    hero.hidden = false;
+    document.getElementById('heroIn').innerHTML =
+      '<h1 class="display">القرآن الكريم</h1>' +
+      '<p class="lede" id="heroVerse">…</p>' +
+      '<div class="hero__row">' +
+      '<a class="btn btn--primary" href="#/s/1">' + Q.icons.book + ' ابدأ القراءة</a>' +
+      '<a class="btn" href="#/search">' + Q.icons.search + ' ابحث في القرآن</a>' +
+      '</div>';
+    // hero line is a verse from the data, never typed by hand
+    Q.getSurah(17).then(function (sr) {
+      var v = sr.verses[81];
+      var el = document.getElementById('heroVerse');
+      if (v && el) {
+        el.innerHTML = '<span style="font-family:var(--f-quran);font-size:1.35rem;line-height:2.1;display:block;color:rgba(248,242,227,.94)">' +
+          esc(v.text) + '</span><span style="font-size:.68rem;letter-spacing:.06em;color:var(--brass-300)">سورة الإسراء · الآية ٨٢</span>';
+      }
+    }).catch(function () {});
+
+    var main = document.getElementById('main');
+    main.classList.add('no-top');
+    main.innerHTML = '<div class="cont"><div class="skel" style="width:60%"></div></div>';
+
+    var meta;
+    try { meta = await Q.getMeta(); }
+    catch (e) { main.innerHTML = A.errorBlock('تعذّر تحميل فهرس السور', e); A.bindRetry(); return; }
+
+    var last = Q.state.last;
+    var juzList = [];
+    try { juzList = await Q.getJuz(); } catch (e) { juzList = []; }
+    function juzOf(su, ay) {
+      var j = 1;
+      juzList.forEach(function (x) { if (x.s < su || (x.s === su && x.a <= ay)) j = x.juz; });
+      return j;
+    }
+
+    // the continue-reading card is the showpiece of the screen: an illuminated panel,
+    // a full rosette medallion, the surah name in Aref Ruqaa, then the way back in
+    function contShow(o) {
+      var panel = '<span class="cont__panel" aria-hidden="true">' +
+        '<svg class="cont__rules" viewBox="0 0 100 100" preserveAspectRatio="none">' +
+        '<path class="r1" pathLength="100" d="M0 1.2H100M100 1.2V100M100 100H0M0 100V1.2"/>' +
+        '<path class="r2" pathLength="100" d="M0 5.6H100M100 5.6V100M100 100H0M0 100V5.6"/>' +
+        '</svg>' +
+        '<i class="cont__c cont__c--tl"></i><i class="cont__c cont__c--tr"></i>' +
+        '<i class="cont__c cont__c--bl"></i><i class="cont__c cont__c--br"></i>' +
+        '<span class="cont__cart">' + esc(o.label) + '</span>' +
+        '</span>';
+      var medal = '<span class="cont__medal">' +
+        '<span class="cont__emb" aria-hidden="true">' + Q.rosette() + '</span>' +
+        '<span class="cont__ink" aria-hidden="true">' + Q.rosette() + '</span>' +
+        '<b class="cont__num">' + o.num + '</b></span>';
+      var prog = o.pct == null ? '' :
+        '<span class="cont__prog"><i style="width:' + o.pct + '%"></i></span>' +
+        '<span class="cont__pc">' + o.pc + '</span>';
+      return '<a class="cont cont--show reveal" href="' + o.href + '">' + panel + medal +
+        '<span class="cont__nm"><i class="ln"></i><span class="cont__name">' + o.name + '</span><i class="ln"></i></span>' +
+        '<p class="cont__meta">' + o.meta + '</p>' +
+        '<span class="cont__cta">' + o.cta + Q.icons.chevron + '</span>' + prog + '</a>';
+    }
+
+    var contHtml;
+    if (last && last.s >= 1 && last.s <= 114) {
+      var sm = Q.surahMeta(last.s);
+      var pct = Math.min(100, Math.round((last.a / sm.verses) * 100));
+      contHtml = contShow({
+        href: '#/s/' + last.s + '/' + last.a,
+        label: 'متابعة القراءة',
+        num: ar(last.s),
+        name: 'سورة ' + esc(sm.name),
+        meta: 'الآية ' + ar(last.a) + ' <i>·</i> الجزء ' + ar(juzOf(last.s, last.a)) + ' <i>·</i> ' + ar(sm.verses) + ' آية',
+        cta: 'اقرأ من هنا',
+        pct: pct,
+        pc: 'أنت في الآية ' + ar(last.a) + ' من ' + ar(sm.verses)
+      });
+    } else {
+      contHtml = contShow({
+        href: '#/s/1',
+        label: 'ابدأ من هنا',
+        num: ar(1),
+        name: 'سورة الفاتحة',
+        meta: '٧ آيات <i>·</i> مكية <i>·</i> الجزء ١',
+        cta: 'اقرأ من هنا'
+      });
+    }
+
+    var bm = Q.state.bookmarks.slice(0, 3);
+    var bmHtml = bm.length
+      ? '<ul class="list">' + bm.map(function (b) {
+          return '<li><a class="row" href="#/s/' + b.s + '/' + b.a + '" style="align-items:flex-start" ' +
+            'data-bm data-bm-s="' + b.s + '" data-bm-a="' + b.a + '">' +
+            '<span class="row__n">' + ar(b.a) + '</span>' +
+            '<span style="flex:1;min-width:0"><span class="row__t">سورة ' + esc(Q.surahName(b.s)) + '</span>' +
+            '<p class="ayah-line" style="margin-top:4px;color:var(--text-soft)"></p></span>' +
+            '<span class="row__x">' + Q.icons.chevron + '</span></a></li>';
+        }).join('') + '</ul>'
+      : '<div class="empty"><strong>مفيش محفوظات لسه</strong>دوس على رقم الآية وأنت بتقرأ واختار «حفظ».</div>';
+
+    var notesN = Q.notesCount();
+    var s = Q.state.settings;
+
+    main.innerHTML =
+      contHtml +
+      '<div class="tiles reveal">' +
+      '<a class="tile" href="#/index">' + Q.icons.fihrist + '<span>فهرس السور<small>سور وأجزاء</small></span></a>' +
+      '<a class="tile" href="#/saved">' + Q.icons.bookmark + '<span>المحفوظات' +
+        (Q.state.bookmarks.length
+          ? '<small class="tile__stat"><b data-count="' + Q.state.bookmarks.length + '">' + ar(0) + '</b> آية</small><i class="tile__rule"></i>'
+          : '<small>فارغة</small>') + '</span></a>' +
+      '<a class="tile" href="#/saved?tab=notes">' + Q.icons.note + '<span>ملاحظاتي' +
+        (notesN
+          ? '<small class="tile__stat"><b data-count="' + notesN + '">' + ar(0) + '</b> ملاحظة</small><i class="tile__rule"></i>'
+          : '<small>مفيش ملاحظات</small>') + '</span></a>' +
+      '<button class="tile" type="button" data-open-settings>' + Q.icons.gear + '<span>الإعدادات<small>الخط والوضع والتفسير</small></span></button>' +
+      '</div>' +
+      '<section class="sect reveal"><div class="sect__head"><h2>المحفوظات</h2>' +
+      '<a class="more" href="#/saved">الكل ' + Q.icons.chevronL + '</a></div>' + bmHtml + '</section>' +
+      '<section class="sect reveal"><div class="sect__head"><h2>فهرس المصحف</h2>' +
+      '<a class="more" href="#/index">كل السور ' + Q.icons.chevronL + '</a></div>' +
+      '<form class="field" id="homeSearch" role="search">' + Q.icons.search +
+      '<input type="search" name="q" placeholder="ابحث في نص القرآن" aria-label="بحث" autocomplete="off">' +
+      '<button type="submit">بحث</button></form>' +
+      '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:wrap">' +
+      '<a class="chip" href="#/index">كل السور</a>' +
+      '<a class="chip" href="#/index?tab=juz">الأجزاء ٣٠</a>' +
+      [['يس', 36], ['الرحمن', 55], ['الكهف', 18], ['الملك', 67]].map(function (x) {
+        return '<a class="chip" href="#/s/' + x[1] + '">' + esc(x[0]) + '</a>';
+      }).join('') + '</div>' +
+      '<ul class="list" style="margin-top:var(--sp-3)">' +
+      meta.surahs.slice(0, 6).map(function (sm2) {
+        return '<li><a class="row" href="#/s/' + sm2.number + '">' +
+          '<span class="row__n">' + ar(sm2.number) + '</span>' +
+          '<span class="row__t">' + esc(sm2.name) + '</span>' +
+          '<span class="row__s">' + esc(sm2.place) + ' · ' + ar(sm2.verses) + ' آية</span></a></li>';
+      }).join('') + '</ul></section>' +
+      '<section class="sect reveal"><div class="sect__head"><h2>الإعدادات السريعة</h2>' +
+      '<button class="more" type="button" data-open-settings>الكل ' + Q.icons.chevronL + '</button></div>' +
+      '<div class="card card--group">' +
+      '<div class="card__head"><h3 class="card__title">الإعدادات السريعة</h3>' +
+      '<span class="card__fl">' + A.FLOURISH + '</span></div>' +
+      '<div class="card__rows"><div class="set-col"><div class="set-col__t"><b>المظهر</b><small>ورق وألوان القراءة</small></div>' +
+      '<div class="themepick" role="radiogroup" aria-label="المظهر">' +
+      Q.THEMES.map(function (t) {
+        return '<button class="themepick__b" type="button" role="radio" data-set-theme="' + t.id + '"' +
+          ' aria-checked="' + (s.theme === t.id) + '" data-sw="' + t.id + '">' +
+          '<span class="themepick__sw"></span><b>' + esc(t.label) + '</b><small>' + esc(t.note) + '</small></button>';
+      }).join('') + '</div></div>' +
+      '<div class="set-col"><div class="set-col__t"><b>زخرفة الصفحة</b><small>كم زخرفة تحب حول النص</small></div>' +
+      '<div class="seg seg--wide" role="radiogroup" aria-label="زخرفة الصفحة">' +
+      Q.ORNAMENTS.map(function (o) {
+        return '<button type="button" data-set-orn="' + o.id + '" role="radio" aria-checked="' + (s.ornament === o.id) + '">' + esc(o.label) + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>إطار الصفحة</b><small>إطار المصحف حول صفحة القراءة</small></div>' +
+      '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"></button></div>' +
+
+      '<div class="set-row"><div class="set-row__t"><b>حجم الخط</b><small>نص المصحف</small></div>' +
+      '<div class="stepper" dir="ltr"><button type="button" data-size="-1" aria-label="تصغير">A−</button>' +
+      '<span>' + ar(Math.round(s.size * 100)) + '٪</span>' +
+      '<button type="button" data-size="1" aria-label="تكبير">A+</button></div></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>مصدر التفسير</b><small>' + (s.tafsir === 'saadi' ? 'تفسير السعدي' : 'تفسير الميسر') + '</small></div>' +
+      '<select data-tafsir aria-label="مصدر التفسير">' +
+      (meta.tafsirSources || []).map(function (t) {
+        return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+      }).join('') + '</select></div>' +
+      '</div></div></section>' +
+      A.footer();
+
+    A.bindCommon(main);
+    fillBookmarkText(main, bm);
+    var hs = document.getElementById('homeSearch');
+    if (hs) hs.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = hs.q.value.trim();
+      location.hash = v ? '#/search?q=' + encodeURIComponent(v) : '#/search';
+    });
+    Q.observeReveal(main);
+  };
+
+  /* ---------------- index (surah + juz) ---------------- */
+
+  A.viewIndex = async function (tab) {
+    A.bar({ title: 'فهرس المصحف', sub: 'سور · أجزاء', back: '#/' });
+    A.tabs('index');
+    document.getElementById('hero').hidden = true;
+    var main = document.getElementById('main');
+    main.innerHTML = A.skeleton(4);
+    var meta, juz;
+    try { meta = await Q.getMeta(); juz = await Q.getJuz(); }
+    catch (e) { main.innerHTML = A.errorBlock('تعذّر تحميل الفهرس', e); A.bindRetry(); return; }
+
+    var active = tab === 'juz' ? 'juz' : 'surah';
+    main.innerHTML =
+      '<div class="phead"><p class="phead__kick">فهرس المصحف</p>' +
+      '<h2 class="phead__t" id="idxTitle">' + (active === 'surah' ? 'السور' : 'الأجزاء') + '</h2>' +
+      '<div class="phead__r" aria-hidden="true"></div></div>' +
+      '<div class="seg" role="tablist">' +
+      '<button type="button" role="tab" data-tab="surah" aria-pressed="' + (active === 'surah') + '">السور</button>' +
+      '<button type="button" role="tab" data-tab="juz" aria-pressed="' + (active === 'juz') + '">الأجزاء</button></div>' +
+      '<form class="field" id="filterForm" role="search">' + Q.icons.search +
+      '<input type="search" name="q" placeholder="فلترة بالاسم أو الرقم" aria-label="فلترة" autocomplete="off"></form>' +
+      '<div id="idxList"></div>' + A.footer();
+
+    function renderList() {
+      var q = Q.norm(document.querySelector('#filterForm input').value || '');
+      var box = document.getElementById('idxList');
+      if (active === 'surah') {
+        var rows = meta.surahs.filter(function (s) {
+          return !q || Q.norm(s.name).indexOf(q) !== -1 || String(s.number) === q;
+        });
+        box.innerHTML = rows.length
+          ? '<div class="fih"><div class="fih__head"><span>العدد</span><span>السورة</span><span>الآيات</span></div>' +
+            '<ul class="fih__list">' + rows.map(function (s) {
+              return '<li><a class="fih__row" href="#/s/' + s.number + '">' +
+                '<span class="fih__n"><span class="row__n">' + ar(s.number) + '</span></span>' +
+                '<span class="fih__t">' + esc(s.name) + '<small>' + esc(s.place) + '</small></span>' +
+                '<span class="fih__m">' + ar(s.verses) + '</span></a></li>';
+            }).join('') + '</ul></div>'
+          : '<div class="empty"><strong>مفيش نتايج</strong>جرّب اسم تاني.</div>';
+      } else {
+        box.innerHTML = '<div class="fih"><div class="fih__head"><span>العدد</span><span>الجزء</span><span>يبدأ من</span></div>' +
+          '<ul class="fih__list">' + juz.map(function (j) {
+            return '<li><a class="fih__row" href="#/s/' + j.s + '/' + j.a + '">' +
+              '<span class="fih__n"><span class="row__n">' + ar(j.juz) + '</span></span>' +
+              '<span class="fih__t">الجزء ' + ar(j.juz) + '<small>' + esc(Q.surahName(j.s)) + '</small></span>' +
+              '<span class="fih__m">' + ar(j.a) + '</span></a></li>';
+          }).join('') + '</ul></div>';
+      }
+    }
+    renderList();
+    document.querySelector('#filterForm').addEventListener('submit', function (e) { e.preventDefault(); });
+    document.querySelector('#filterForm input').addEventListener('input', renderList);
+
+    main.querySelector('.seg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (!b) return;
+      active = b.dataset.tab;
+      $$('.seg button', main).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.querySelector('#filterForm input').value = '';
+      var t = document.getElementById('idxTitle');
+      if (t) t.textContent = active === 'surah' ? 'السور' : 'الأجزاء';
+      renderList();
+      history.replaceState(null, '', '#/index' + (active === 'juz' ? '?tab=juz' : ''));
+    });
+  };
+
+  /* ---------------- saved ---------------- */
+
+  function fillBookmarkText(root, bms) {
+    var uniq = {};
+    bms.forEach(function (b) { uniq[b.s] = 1; });
+    var keys = Object.keys(uniq).map(Number);
+    Promise.all(keys.map(function (k) { return Q.getSurah(k).catch(function () { return null; }); }))
+      .then(function (list) {
+        var map = {};
+        list.forEach(function (sr) { if (sr) map[sr.number] = sr; });
+        $$('[data-bm]', root).forEach(function (el) {
+          var sr = map[+el.dataset.bmS];
+          if (!sr) return;
+          var v = sr.verses[+el.dataset.bmA - 1];
+          var line = el.querySelector('.ayah-line');
+          if (v && line) line.textContent = v.text;
+        });
+      });
+  }
+
+  A.viewSaved = async function (tab) {
+    A.bar({ title: 'المحفوظات', sub: 'آيات وملاحظات', back: '#/' });
+    A.tabs('saved');
+    document.getElementById('hero').hidden = true;
+    var main = document.getElementById('main');
+    main.innerHTML = A.skeleton(3);
+    try { await Q.getMeta(); } catch (e) { main.innerHTML = A.errorBlock('تعذّر تحميل الفهرس', e); A.bindRetry(); return; }
+
+    var active = tab === 'notes' ? 'notes' : 'bookmarks';
+    var notes = Object.keys(Q.state.notes).map(function (k) {
+      var p = k.split(':');
+      return { s: +p[0], a: +p[1], text: Q.state.notes[k].text, ts: Q.state.notes[k].ts || 0 };
+    }).sort(function (a, b) { return b.ts - a.ts; });
+    var bms = Q.state.bookmarks.slice();
+
+    function body() {
+      if (active === 'bookmarks') {
+        if (!bms.length) return '<div class="empty"><strong>مفيش آيات محفوظة</strong>وأنت بتقرأ، دوس على رقم الآية واختار «حفظ الآية».</div>';
+        return '<ul class="list">' + bms.map(function (b) {
+          return '<li><a class="row" href="#/s/' + b.s + '/' + b.a + '" style="align-items:flex-start" ' +
+            'data-bm data-bm-s="' + b.s + '" data-bm-a="' + b.a + '">' +
+            '<span class="row__n">' + ar(b.a) + '</span>' +
+            '<span style="flex:1;min-width:0"><span class="row__t">سورة ' + esc(Q.surahName(b.s)) + ' · الآية ' + ar(b.a) + '</span>' +
+            '<p class="ayah-line" style="margin-top:4px;color:var(--text-soft)"></p></span>' +
+            '<span class="row__x">' + Q.icons.chevron + '</span></a></li>';
+        }).join('') + '</ul>';
+      }
+      if (!notes.length) return '<div class="empty"><strong>مفيش ملاحظات</strong>دوّن خاطرة أو تدبر على أي آية، وهتفضل على جهازك.</div>';
+      return '<ul class="list">' + notes.map(function (n) {
+        return '<li><a class="row row--note" href="#/s/' + n.s + '/' + n.a + '">' +
+          '<span class="row__n">' + ar(n.a) + '</span>' +
+          '<span class="row__body"><span class="row__t">سورة ' + esc(Q.surahName(n.s)) + '</span>' +
+          '<span class="row__meta">الآية ' + ar(n.a) + '</span>' +
+          '<p class="note-line">' + esc(n.text) + '</p></span>' +
+          '<span class="row__x">' + Q.icons.chevron + '</span></a></li>';
+      }).join('') + '</ul>';
+    }
+
+    main.innerHTML =
+      '<div class="phead"><p class="phead__kick">سجل القراءة</p>' +
+      '<h2 class="phead__t" id="savedTitle">' + (active === 'bookmarks' ? 'الآيات المحفوظة' : 'الملاحظات') + '</h2>' +
+      '<div class="phead__r" aria-hidden="true"></div></div>' +
+      '<div class="seg" role="tablist">' +
+      '<button type="button" data-tab="bookmarks" aria-pressed="' + (active === 'bookmarks') + '">الآيات (' + ar(bms.length) + ')</button>' +
+      '<button type="button" data-tab="notes" aria-pressed="' + (active === 'notes') + '">الملاحظات (' + ar(notes.length) + ')</button></div>' +
+      '<div id="savedBody">' + body() + '</div>' + A.footer();
+
+    if (active === 'bookmarks') fillBookmarkText(main, bms);
+
+    main.querySelector('.seg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (!b) return;
+      active = b.dataset.tab;
+      $$('.seg button', main).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.getElementById('savedBody').innerHTML = body();
+      var st = document.getElementById('savedTitle');
+      if (st) st.textContent = active === 'bookmarks' ? 'الآيات المحفوظة' : 'الملاحظات';
+      if (active === 'bookmarks') fillBookmarkText(main, bms);
+      history.replaceState(null, '', '#/saved' + (active === 'notes' ? '?tab=notes' : ''));
+    });
+  };
+
+  /* ---------------- settings page ---------------- */
+
+  A.settingsControls = function (meta) {
+    var s = Q.state.settings;
+    return '<div class="set-col"><div class="set-col__t"><b>المظهر</b><small>ورق وألوان القراءة</small></div>' +
+      '<div class="themepick" role="radiogroup" aria-label="المظهر">' +
+      Q.THEMES.map(function (t) {
+        return '<button class="themepick__b" type="button" role="radio" data-set-theme="' + t.id + '"' +
+          ' aria-checked="' + (s.theme === t.id) + '" data-sw="' + t.id + '">' +
+          '<span class="themepick__sw"></span><b>' + esc(t.label) + '</b><small>' + esc(t.note) + '</small></button>';
+      }).join('') + '</div></div>' +
+      '<div class="set-col"><div class="set-col__t"><b>زخرفة الصفحة</b><small>كم زخرفة تحب حول النص</small></div>' +
+      '<div class="seg seg--wide" role="radiogroup" aria-label="زخرفة الصفحة">' +
+      Q.ORNAMENTS.map(function (o) {
+        return '<button type="button" data-set-orn="' + o.id + '" role="radio" aria-checked="' + (s.ornament === o.id) + '">' + esc(o.label) + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>إطار الصفحة</b><small>إطار المصحف حول صفحة القراءة</small></div>' +
+      '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"></button></div>' +
+
+      '<div class="set-row"><div class="set-row__t"><b>حجم خط المصحف</b><small>بين ٨٥٪ و١٥٠٪</small></div>' +
+      '<div class="stepper" dir="ltr"><button type="button" data-size="-1" aria-label="تصغير">A−</button>' +
+      '<span>' + ar(Math.round(s.size * 100)) + '٪</span>' +
+      '<button type="button" data-size="1" aria-label="تكبير">A+</button></div></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>رسم النص</b><small>' + esc(Q.styleInfo(s.style).note) + '</small></div>' +
+      '<select data-style aria-label="رسم النص">' +
+      Q.STYLES.map(function (st) {
+        return '<option value="' + st.id + '"' + (s.style === st.id ? ' selected' : '') + '>' + esc(st.label) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>تلوين التجويد</b><small>أحكام ملوّنة من مصدر مجوّد</small></div>' +
+      '<button class="switch" type="button" role="switch" data-toggle-tajweed aria-checked="' + (s.tajweed ? 'true' : 'false') + '" aria-label="تلوين التجويد"></button></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>مصدر التفسير</b><small>يظهر جنب الآيات في وضع التفسير</small></div>' +
+      '<select data-tafsir aria-label="مصدر التفسير">' +
+      (meta.tafsirSources || []).map(function (t) {
+        return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>القارئ</b><small>للتلاوة الصوتية</small></div>' +
+      '<select data-reciter aria-label="القارئ">' +
+      (meta.reciters || []).map(function (r) {
+        return '<option value="' + r.id + '"' + (s.reciter === r.id ? ' selected' : '') + '>' + esc(r.label) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="preview-q" id="qPreview">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
+  };
+
+  A.bindSettings = function (root) {
+    $$('[data-set-theme]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.setTheme(b.dataset.setTheme);
+        $$('[data-set-theme]', document).forEach(function (x) {
+          x.setAttribute('aria-checked', String(x.dataset.setTheme === Q.state.settings.theme));
+        });
+        A.barRefresh();
+      });
+    });
+    $$('[data-set-orn]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.setOrnament(b.dataset.setOrn);
+        $$('[data-set-orn]', document).forEach(function (x) {
+          x.setAttribute('aria-checked', String(x.dataset.setOrn === Q.state.settings.ornament));
+        });
+      });
+    });
+    $$('[data-set-frame]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = String(Q.state.settings.frame) !== '0';
+        Q.setFrame(!on);
+        $$('[data-set-frame]', document).forEach(function (x) {
+          x.setAttribute('aria-checked', String(!on));
+        });
+      });
+    });
+    $$('[data-toggle-theme]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.toggleTheme();
+        $$('[data-toggle-theme]', document).forEach(function (x) {
+          x.setAttribute('aria-checked', String(Q.state.settings.theme === 'dark'));
+        });
+        A.barRefresh();
+      });
+    });
+    $$('[data-size]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.stepSize(Number(b.dataset.size));
+        $$('.stepper span', document).forEach(function (x) {
+          x.textContent = ar(Math.round(Q.state.settings.size * 100)) + '٪';
+        });
+      });
+    });
+    $$('[data-tafsir]', root).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        Q.setSetting('tafsir', sel.value);
+        Q.toast('مصدر التفسير: ' + (sel.options[sel.selectedIndex].text));
+        if (A.refreshReader) A.refreshReader();
+      });
+    });
+    $$('[data-style]', root).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        Q.setSetting('style', sel.value);
+        Q.toast('الرسم: ' + sel.options[sel.selectedIndex].text);
+        if (A.refreshReader) A.refreshReader();
+      });
+    });
+    $$('[data-toggle-tajweed]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = !Q.state.settings.tajweed;
+        Q.setSetting('tajweed', on);
+        b.setAttribute('aria-checked', String(on));
+        Q.toast(on ? 'تم تشغيل تلوين التجويد' : 'تم إيقاف تلوين التجويد');
+        if (A.refreshReader) A.refreshReader();
+      });
+    });
+    var dl = $('[data-offline-dl]', root);
+    if (dl) dl.addEventListener('click', function () { A.runOfflineDownload(dl); });
+    var cl = $('[data-offline-clear]', root);
+    if (cl) cl.addEventListener('click', function () { A.clearOfflinePack(); });
+    $$('[data-reciter]', root).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        Q.setSetting('reciter', sel.value);
+        Q.toast('القارئ: ' + sel.options[sel.selectedIndex].text);
+      });
+    });
+  };
+
+  A.offlinePanel = function () {
+    var info = Q.offlineInfo();
+    var s = Q.state.settings;
+    var style = Q.styleInfo(s.style);
+    var stored = info
+      ? 'محفوظ: ' + esc(Q.styleInfo(info.style).label) + (info.tajweed ? ' + التجويد' : '') +
+        ' · ' + Q.fmtBytes(info.bytes) + ' · ' + ar(info.files) + ' ملف'
+      : 'لسه مفيش حزمة محفوظة';
+    return '<div class="sect"><div class="sect__head"><h2>القراءة دون إنترنت</h2></div>' +
+      '<div class="card card--group offl">' +
+      '<div class="card__head"><h3 class="card__title">حزمة القراءة دون إنترنت</h3>' +
+      '<span class="card__fl">' + A.FLOURISH + '</span></div>' +
+      '<div class="card__body">' +
+      '<p class="offl__lead">نزّل حزمة واحدة تحوي نص المصحف كاملًا برسم «' + esc(style.label) + '»، والتفسير (الميسر والسعدي)، ' +
+      'وخطوط الموقع، وصفحاته. بعدها الموقع يفتح ويقرأ بدون شبكة. التلاوة الصوتية تفضل تحتاج إنترنت.</p>' +
+      '<p class="offl__state" id="offlState">' + stored + '</p>' +
+      '<div class="offl__bar" id="offlBar" hidden><span id="offlFill"></span></div>' +
+      '<div class="offl__row">' +
+      '<button class="btn btn--primary btn--sm" type="button" data-offline-dl>نزّل الحزمة</button>' +
+      (info ? '<button class="btn btn--sm" type="button" data-offline-clear>امسح الحزمة</button>' : '') +
+      '</div></div></div></div>';
+  };
+
+  A.runOfflineDownload = async function (btn) {
+    var bar = document.getElementById('offlBar');
+    var fill = document.getElementById('offlFill');
+    var stateEl = document.getElementById('offlState');
+    if (bar) bar.hidden = false;
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري التنزيل…'; }
+    try {
+      var info = await Q.downloadOffline(function (p) {
+        if (fill) fill.style.width = Math.round((p.done / p.total) * 100) + '%';
+        if (stateEl) stateEl.textContent = 'نزّل ' + ar(p.done) + ' من ' + ar(p.total) + ' ملف · ' + Q.fmtBytes(p.bytes);
+      });
+      if (stateEl) stateEl.textContent = 'تم: ' + Q.fmtBytes(info.bytes) + ' · ' + ar(info.files) + ' ملف محفوظ على جهازك';
+      Q.toast('الحزمة جاهزة للقراءة دون إنترنت');
+      if (btn) { btn.disabled = false; btn.textContent = 'تحديث الحزمة'; }
+      if (bar) bar.hidden = true;
+    } catch (e) {
+      if (stateEl) stateEl.textContent = 'تعذّر التنزيل: ' + e.message;
+      if (btn) { btn.disabled = false; btn.textContent = 'حاول تاني'; }
+      if (bar) bar.hidden = true;
+    }
+  };
+
+  A.clearOfflinePack = async function () {
+    await Q.clearOffline();
+    Q.toast('تم مسح الحزمة');
+    var main = document.getElementById('main');
+    if (main.querySelector('[data-clear-last]')) A.viewSettings();
+    else Q.closeSheet();
+  };
+
+  A.viewSettings = async function () {
+    A.bar({ title: 'الإعدادات', sub: 'الخط · الوضع · التفسير · القارئ', back: '#/' });
+    A.tabs('settings');
+    document.getElementById('hero').hidden = true;
+    var main = document.getElementById('main');
+    main.innerHTML = A.skeleton(4);
+    var meta;
+    try { meta = await Q.getMeta(); } catch (e) { main.innerHTML = A.errorBlock('تعذّر تحميل الإعدادات', e); A.bindRetry(); return; }
+
+    main.innerHTML =
+      '<div class="phead"><p class="phead__kick">ضبط الصفحة</p>' +
+      '<h2 class="phead__t">الإعدادات</h2><div class="phead__r" aria-hidden="true"></div></div>' +
+      '<div class="chap"><span>الخط والوضع</span></div>' +
+      '<div class="card card--flat"><div class="card__rows">' + A.settingsControls(meta) + '</div></div>' +
+      '<div class="chap"><span>البيانات</span></div>' +
+      '<div class="card card--flat">' +
+      '<div class="card__rows">' +
+      '<div class="set-row"><div class="set-row__t"><b>آخر موضع قراءة</b><small>' +
+      (Q.state.last ? 'سورة ' + esc(Q.surahName(Q.state.last.s)) + ' · الآية ' + ar(Q.state.last.a) : 'لسه مفيش') +
+      '</small></div><button class="btn btn--sm" type="button" data-clear-last>مسح</button></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>المحفوظات والملاحظات</b><small>' +
+      '<b class="stat__n" data-count="' + Q.state.bookmarks.length + '">' + ar(0) + '</b> آية · ' +
+      '<b class="stat__n" data-count="' + Q.notesCount() + '">' + ar(0) + '</b> ملاحظة، على جهازك فقط</small></div>' +
+      '<button class="btn btn--sm" type="button" data-clear-all>مسح الكل</button></div>' +
+      '</div></div>' +
+      A.offlinePanel() +
+      '<div class="chap"><span>عن الموقع</span></div>' +
+      '<div class="card card--flat">' +
+      '<div class="card__body"><p style="margin:0;font-family:var(--f-body);line-height:2;font-size:.95rem">' +
+      'النص القرآني بالرسم العثماني من Quran.com API، والتفسير (الميسر والسعدي) من نفس المصدر، والتلاوة من cdn.islamic.network. ' +
+      'كل نص يُعرض كما هو من مصدره ولا يُولَّد آليًا. المحفوظات والملاحظات تُخزَّن في متصفحك فقط، بدون حساب.</p></div></div>' +
+      A.footer();
+
+    A.bindSettings(main);
+    main.querySelector('[data-clear-last]').addEventListener('click', function () {
+      var from = this.getBoundingClientRect();
+      Q.state.last = null; Q.drop('q.last');
+      Q.binDrop({ slips: [{ text: 'آخر موضع قراءة', from: from }], done: function () { Q.toast('تم مسح آخر موضع'); A.viewSettings(); } });
+    });
+    main.querySelector('[data-clear-all]').addEventListener('click', function () {
+      if (!confirm('مسح كل المحفوظات والملاحظات؟')) return;
+      var from = this.getBoundingClientRect();
+      var slips = Q.state.bookmarks.slice(0, 4).map(function (b) {
+        return { text: 'سورة ' + Q.surahName(b.s) + ' · ' + Q.ar(b.a), from: from };
+      });
+      var nn = Q.notesCount();
+      if (nn) slips.push({ text: Q.ar(nn) + ' ملاحظة', from: from });
+      Q.state.bookmarks = []; Q.state.notes = {};
+      Q.J.write('q.bookmarks', []); Q.J.write('q.notes', {});
+      Q.binDrop({ slips: slips, done: function () { Q.toast('تم المسح'); A.viewSettings(); } });
+    });
+  };
+
+  A.openSettingsSheet = async function () {
+    var meta = await Q.getMeta();
+    var sheet = Q.openSheet(
+      '<div class="sheet__head"><h2>الإعدادات</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span><button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
+      A.settingsControls(meta) + A.offlinePanel(), { label: 'الإعدادات' });
+    A.bindSettings(sheet);
+    sheet.querySelector('[data-close]').addEventListener('click', Q.closeSheet);
+  };
+
+  /* ---------------- search ---------------- */
+
+  A.viewSearch = async function (q) {
+    A.bar({ title: 'بحث في القرآن', sub: 'بدون تشكيل', back: '#/' });
+    A.tabs('home');
+    document.getElementById('hero').hidden = true;
+    var main = document.getElementById('main');
+    main.innerHTML =
+      '<div class="phead"><p class="phead__kick">فهرس الكلمات</p>' +
+      '<h2 class="phead__t">بحث في المصحف</h2><div class="phead__r" aria-hidden="true"></div></div>' +
+      '<form class="field" id="sform" role="search">' + Q.icons.search +
+      '<input type="search" name="q" value="' + esc(q || '') + '" placeholder="ابحث بالكلمة أو بجزء منها" aria-label="بحث" autocomplete="off" enterkeyhint="search">' +
+      '<button type="submit">بحث</button></form>' +
+      '<p class="hint">البحث في نص القرآن كله، بدون تشكيل. جرّب: «الرحمن»، «الصبر»، «يعقلون».</p>' +
+      '<div id="results"></div>' + A.footer();
+
+    var form = document.getElementById('sform');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = form.q.value.trim();
+      history.replaceState(null, '', v ? '#/search?q=' + encodeURIComponent(v) : '#/search');
+      run(v);
+    });
+    if (q) run(q);
+
+    async function run(text) {
+      var box = document.getElementById('results');
+      var words = Q.norm(text).split(' ').filter(Boolean);
+      if (!words.length) { box.innerHTML = ''; return; }
+      box.innerHTML = A.skeleton(3);
+      var idx, meta;
+      try { meta = await Q.getMeta(); idx = await Q.getSearch(); }
+      catch (e) { box.innerHTML = A.errorBlock('تعذّر تحميل فهرس البحث', e); A.bindRetry(); return; }
+
+      var hits = [], total = 0;
+      for (var i = 0; i < idx.length; i++) {
+        var row = idx[i], ok = true;
+        for (var w = 0; w < words.length; w++) { if (row[2].indexOf(words[w]) === -1) { ok = false; break; } }
+        if (ok) { total++; if (hits.length < 40) hits.push(row); }
+      }
+      var nameHits = meta.surahs.filter(function (s) {
+        return words.every(function (w) { return Q.norm(s.name).indexOf(w) !== -1; });
+      }).slice(0, 6);
+
+      var html = '';
+      if (nameHits.length) {
+        html += '<p class="results__count">سور</p>' + nameHits.map(function (s) {
+          return '<a class="hit" href="#/s/' + s.number + '"><div class="hit__top"><b>سورة ' + esc(s.name) + '</b>' +
+            '<span>' + esc(s.place) + ' · ' + ar(s.verses) + ' آية</span></div></a>';
+        }).join('');
+      }
+      if (!total) {
+        html += '<div class="empty"><strong>مفيش آية فيها «' + esc(text) + '»</strong>جرّب كلمة أقل أو جذر الكلمة.</div>';
+      } else {
+        html += '<p class="results__count">' + ar(total) + ' آية' + (total > hits.length ? ' — أول ' + ar(hits.length) : '') + '</p>';
+        html += hits.map(function (row) {
+          var s = row[0], a = row[1], txt = row[3];
+          var marked = txt.split(' ').map(function (tok) {
+            var nt = Q.norm(tok);
+            for (var k = 0; k < words.length; k++) if (nt && nt.indexOf(words[k]) !== -1) return '<mark>' + esc(tok) + '</mark>';
+            return esc(tok);
+          }).join(' ');
+          return '<a class="hit" href="#/s/' + s + '/' + a + '"><div class="hit__top"><b>سورة ' + esc(Q.surahName(s)) + '</b>' +
+            '<span>الآية ' + ar(a) + '</span></div><p class="hit__text">' + marked + '</p></a>';
+        }).join('');
+      }
+      box.innerHTML = html;
+    }
+  };
+
+  /* ---------------- shared bindings ---------------- */
+
+  A.bindCommon = function (root) {
+    $$('[data-open-settings]', root).forEach(function (b) {
+      b.addEventListener('click', function () { A.openSettingsSheet(); });
+    });
+    A.bindSettings(root);
+  };
+
+  A.bindRetry = function () {
+    $$('[data-retry]').forEach(function (b) {
+      b.addEventListener('click', function () { A.route(); });
+    });
+  };
+})(window.App);

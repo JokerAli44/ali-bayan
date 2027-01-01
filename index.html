@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>القرآن الكريم — مصحف وتفسير وتلاوة</title>
+<meta name="description" content="مصحف للقراءة بالرسم العثماني، تفسير الميسر والسعدي لكل آية، تلاوة، محفوظات وملاحظات تدبر، ومشاركة الآيات كصورة.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#083527">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23083527'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23f8f2e3' font-family='serif'%3E%D9%82%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="القرآن الكريم">
+<link rel="preload" href="fonts/amiri-quran-0.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('q.theme');
+      if (t === 'light') t = 'day';
+      if (t === 'dark') t = 'night';
+      if (['day', 'warm', 'night', 'contrast'].indexOf(t) === -1) {
+        t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'night' : 'day';
+      }
+      var r = document.documentElement;
+      r.dataset.theme = t;
+      r.dataset.mode = (t === 'night') ? 'dark' : 'light';
+      r.dataset.orn = localStorage.getItem('q.ornament') === 'simple' ? 'simple' : 'rich';
+      r.dataset.frame = localStorage.getItem('q.frame') === '0' ? 'off' : 'on';
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+
+<header class="bar" id="bar"></header>
+<section class="hero" id="hero" hidden><div class="hero__in" id="heroIn"></div></section>
+<main id="main" tabindex="-1"></main>
+
+<div class="player" id="player" aria-hidden="true">
+  <div class="player__in">
+    <button class="iconbtn" id="pPlay" type="button" aria-label="تشغيل"></button>
+    <div class="player__meta">
+      <p class="player__t" id="pTitle">—</p>
+      <p class="player__s" id="pSub">تلاوة</p>
+    </div>
+    <button class="iconbtn iconbtn--plain" id="pPrev" type="button" aria-label="الآية السابقة"></button>
+    <button class="iconbtn iconbtn--plain" id="pNext" type="button" aria-label="الآية التالية"></button>
+    <button class="iconbtn iconbtn--plain" id="pClose" type="button" aria-label="إيقاف"></button>
+  </div>
+</div>
+
+<nav class="tabs" id="tabs" aria-label="التنقل الرئيسي"><div class="tabs__in" id="tabsIn"></div></nav>
+
+<div class="sheet-root" id="sheetRoot" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastText"></span></div>
+<audio id="audio" preload="none"></audio>
+
+<noscript><p class="noscript">هذا الموقع يحتاج JavaScript لعرض السور والتفسير.</p></noscript>
+<script src="js/core.js" defer></script>
+<script src="js/views.js" defer></script>
+<script src="js/reader.js" defer></script>
+<script src="js/router.js" defer></script>
+</body>
+</html>
