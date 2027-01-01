@@ -54,7 +54,7 @@ window.App = window.App || {};
      that says what the control does. The note never blocks the page: it
      fades away by itself, or on «تمام». */
   var tipTimer = null;
-  A.tip = function (el, text) {
+  A.tip = function (el, text, actionLabel) {
     var old = document.querySelector('.tip');
     if (old) old.remove();
     clearTimeout(tipTimer);
@@ -63,6 +63,7 @@ window.App = window.App || {};
     tip.className = 'tip';
     tip.setAttribute('role', 'status');
     tip.innerHTML = '<i class="tip__bead"></i><p class="tip__t">' + esc(text) + '</p>' +
+      (actionLabel ? '<button class="tip__go" type="button">' + esc(actionLabel) + '</button>' : '') +
       '<button class="tip__x" type="button" aria-label="تمام">' + Q.icons.close + '</button>';
     document.body.appendChild(tip);
     var r = el.getBoundingClientRect();
@@ -73,20 +74,27 @@ window.App = window.App || {};
     tip.style.insetInlineStart = Math.round(Math.max(10, Math.min(window.innerWidth - 310, r.left))) + 'px';
     requestAnimationFrame(function () { tip.classList.add('is-in'); });
     tip.addEventListener('click', function (e) {
+      if (e.target.closest('.tip__go')) {
+        tip.remove(); clearTimeout(tipTimer);
+        if (el && el.click) { A.helpBypass = true; el.click(); A.helpBypass = false; }
+        return;
+      }
       if (e.target.closest('.tip__x') || e.target === tip) { tip.remove(); clearTimeout(tipTimer); }
     });
     tipTimer = setTimeout(function () { if (tip.parentNode) tip.remove(); }, 6500);
   };
 
   A.helpTap = function (e) {
+    if (A.helpBypass) return;
     if (!Q.helpOn || !Q.helpOn()) return;
     if (e.target.closest('.tip') || e.target.closest('.tour')) return;
     if (document.querySelector('.tour')) return; // the first-run tour is already explaining
     var hit = Q.findHelp(e.target);
     if (!hit) return;
+    // navigation is held back for one tap so the note can be read; the note
+    // then offers to run the control, so nothing is ever trapped
     if (hit.block) e.preventDefault();
-    e.stopPropagation();
-    A.tip(hit.el, hit.text);
+    A.tip(hit.el, hit.text, hit.block ? 'نفّذها' : null);
   };
 
   /* ---------------- first-run guidance ----------------
