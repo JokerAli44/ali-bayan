@@ -234,6 +234,7 @@ window.App = window.App || {};
       Q.STYLES.map(function (st) {
         return '<option value="' + st.id + '"' + (st.id === styleId ? ' selected' : '') + '>' + esc(st.label) + '</option>';
       }).join('') + '</select></label>' +
+      '<a class="tools__page" href="#/p/' + (Q.pageOf(n, ayah || 1) || 1) + '">وضع الصفحة</a>' +
       '<button class="tools__tj" type="button" data-tajweed aria-pressed="' + (tajweedOn ? 'true' : 'false') + '">التجويد</button>' +
       (tajweedOn ? '<button class="tools__tj tools__tj--ghost" type="button" data-tjlegend>دليل الألوان</button>' : '') +
       '<div class="tools__size">' +
@@ -785,5 +786,186 @@ window.App = window.App || {};
     sheet.querySelector('[data-copy]').addEventListener('click', function () { Q.copyAyah(s, a); });
   }
   A.openShareSheet = openShareSheet;
+  /* ---------------- page mode: the printed mushaf ----------------
+     One page of the 604, laid out as the printed copy lays it out: the ayat
+     of the page flowing justified, a surah's name where a surah begins, the
+     juz at the head, the page number at the foot. Turning goes page by page,
+     by the arrows, by a swipe, or by the arrow keys. */
+  A.viewPage = async function (pno, focus) {
+    var main = document.getElementById('main');
+    document.getElementById('hero').hidden = true;
+    A.tabs('index');
+    main.classList.remove('no-top');
+    main.innerHTML = '<div class="cont"><div class="skel" style="width:70%"></div><div class="skel" style="width:90%"></div><div class="skel" style="width:85%"></div></div>';
+
+    var meta, pages;
+    try {
+      meta = await Q.getMeta();
+      pages = await Q.getPages();
+    } catch (e) {
+      A.bar({ title: 'المصحف', sub: '', back: '#/index' });
+      main.innerHTML = A.errorBlock('تعذّر تحميل بيانات المصحف', e);
+      A.bindRetry();
+      return;
+    }
+    var total = pages.length;
+    var n = Math.max(1, Math.min(total, parseInt(pno, 10) || 1));
+    var start = pages[n - 1];
+    var nextStart = n < total ? pages[n] : null;
+    var fromIdx = Q.verseIndex(start.s, start.a);
+    var toIdx = nextStart ? Q.verseIndex(nextStart.s, nextStart.a) - 1 : Q.totalAyat() - 1;
+
+    // today's ward, if a plan runs: the page stops where the ward stops
+    var gate = Q.khatmaGate(start.s, start.a);
+    var ward = (gate.ward && !gate.free) ? gate.ward : null;
+    var cutIdx = ward ? Math.min(toIdx, ward.toIdx) : toIdx;
+    var lockedHere = !!ward && ward.toIdx < toIdx;
+
+    // gather the page's ayat, surah by surah, from the source files
+    var segs = [], cur = null;
+    try {
+      for (var idx = fromIdx; idx <= cutIdx; idx++) {
+        var pos = Q.versePos(idx);
+        if (!cur || cur.s !== pos.s) {
+          var sr = await Q.getSurah(pos.s);
+          cur = { s: pos.s, verses: [], meta: Q.surahMeta(pos.s), surah: sr };
+          segs.push(cur);
+        }
+        cur.verses.push({ a: pos.a, v: cur.surah.verses[pos.a - 1] });
+      }
+    } catch (e) {
+      A.bar({ title: 'المصحف', sub: '', back: '#/index' });
+      main.innerHTML = A.errorBlock('تعذّر تحميل نص الصفحة من المصدر', e);
+      A.bindRetry();
+      return;
+    }
+
+    var juzNo = 1;
+    try {
+      var jl = await Q.getJuz();
+      jl.forEach(function (j) {
+        if (j.s < start.s || (j.s === start.s && j.a <= start.a)) juzNo = j.juz;
+      });
+    } catch (e) {}
+
+    var hizb = Math.floor((juzNo - 1) / 2) + 1;
+
+    function ayahSpan(s, a, v) {
+      var words = (v.text || '').split(' ');
+      var lastWord = words.pop() || '';
+      var head = words.join(' ');
+      return '<span class="ayah" id="a' + a + '" data-n="' + a + '">' +
+        '<span class="ayah__text">' + (head ? esc(head) + ' ' : '') + '<span class="nw">' + esc(lastWord) +
+        '<span class="amark" role="button" tabindex="0" aria-label="خيارات الآية ' + a + '">' +
+        '<span class="amark__ring">' + Q.rosette() + '</span><b class="amark__n">' + ar(a) + '</b></span>' +
+        '<span class="ayend" aria-hidden="true"></span></span></span></span>';
+    }
+
+    var body = segs.map(function (sg) {
+      var opens = sg.verses[0].a === 1;
+      var head = opens
+        ? '<div class="mpage__surah"><span class="mpage__orn" aria-hidden="true">' + A.ORN.replace(/^<[^>]+>|<\/[^>]+>$/g, '') + '</span>' +
+          '<h2>سورة ' + esc(sg.meta.name) + '</h2>' +
+          '<p>' + esc(sg.meta.place) + ' · ' + ar(sg.meta.verses) + ' آية</p></div>' +
+          (sg.meta.bismillahPre ? '<p class="mpage__bism">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>' : '')
+        : '<p class="mpage__cont">سورة ' + esc(sg.meta.name) + ' — تكمّل</p>';
+      var txt = sg.verses.map(function (x) { return ayahSpan(sg.s, x.a, x.v); }).join(' ');
+      return head + '<p class="mpage__ayat">' + txt + '</p>';
+    }).join('');
+
+    if (lockedHere) {
+      body += '<div class="wardband wardband--end" id="wardEnd">' +
+        '<i class="wardband__rule" aria-hidden="true"></i>' +
+        '<p class="wardband__k">' + (ward.done ? 'ورد النهارده خلص' : 'آخر ورد النهارده') + '</p>' +
+        '<p class="wardband__t">' + (ward.done
+          ? 'الورد الجاي بكرة الصبح إن شاء الله. لو محتاج تقرا بره الورد النهارده، افتح القراءة الحرة.'
+          : 'وصلت لآخر الورد بتاع النهارده. علّمه لما تخلصه، والباقي بكرة إن شاء الله.') + '</p>' +
+        '<div class="wardband__acts">' +
+        (ward.done ? '' : '<button class="btn btn--sm btn--primary" type="button" data-ward-done>خلصت الورد</button>') +
+        '<button class="btn btn--sm" type="button" data-ward-free>القراءة الحرة النهارده</button>' +
+        '<a class="btn btn--sm btn--ghost" href="#/khatma">الختمة</a></div></div>';
+    }
+    if (ward && cutIdx < fromIdx) {
+      body = '<div class="wardband wardband--end"><i class="wardband__rule" aria-hidden="true"></i>' +
+        '<p class="wardband__k">بعد ورد النهارده</p>' +
+        '<p class="wardband__t">الصفحة دي بعد آخر ورد النهارده. وردك من سورة ' + esc(Q.surahName(ward.from.s)) +
+        ' · الآية ' + ar(ward.from.a) + ' إلى سورة ' + esc(Q.surahName(ward.to.s)) + ' · الآية ' + ar(ward.to.a) + '.</p>' +
+        '<div class="wardband__acts"><a class="btn btn--sm btn--primary" href="#/s/' + ward.from.s + '/' + ward.from.a + '">افتح ورد النهارده</a>' +
+        '<a class="btn btn--sm btn--ghost" href="#/khatma">الختمة</a></div></div>';
+    }
+
+    A.bar({
+      title: 'المصحف',
+      sub: 'صفحة ' + ar(n) + ' من ' + ar(total) + ' · الجزء ' + ar(juzNo),
+      back: '#/index',
+      actions: [{ icon: Q.icons.gear, label: 'الإعدادات', act: 'settings' }]
+    });
+
+    main.innerHTML =
+      '<div class="mpage-wrap">' +
+      '<div class="mpage" id="mpage">' +
+      '<header class="mpage__head"><span class="mpage__juz">الجزء ' + ar(juzNo) + '</span>' +
+      '<i class="mpage__rule"></i><span class="mpage__hizb">الحزب ' + ar(hizb) + '</span></header>' +
+      body +
+      '<footer class="mpage__foot"><span class="mpage__no">' + ar(n) + '</span></footer>' +
+      '</div>' +
+      '<nav class="mpage__nav" aria-label="تقليب الصفحات">' +
+      (n > 1 ? '<a class="mpage__go" href="#/p/' + (n - 1) + '" rel="prev">' + Q.icons.chevron + ' الصفحة السابقة</a>' : '<span></span>') +
+      '<span class="mpage__pos">' + ar(n) + ' / ' + ar(total) + '</span>' +
+      (n < total ? '<a class="mpage__go" href="#/p/' + (n + 1) + '" rel="next">' + Q.icons.chevronL + ' الصفحة التالية</a>' : '<span></span>') +
+      '</nav></div>' +
+      A.footer();
+
+    A.bindCommon(main);
+    var mpage = document.getElementById('mpage');
+
+    main.addEventListener('click', function (e) {
+      var mark = e.target.closest('.amark');
+      if (mark) {
+        var ay = mark.closest('.ayah');
+        var seg = segs.filter(function (g) { return g.verses.some(function (x) { return x.a === Number(ay.dataset.n); }); })[0];
+        if (seg) openAyahSheet(seg.s, Number(ay.dataset.n));
+        return;
+      }
+      if (e.target.closest('[data-ward-done]')) {
+        Q.khatmaMark();
+        Q.toast('تمّ ورد النهارده');
+        A.viewPage(n);
+        return;
+      }
+      if (e.target.closest('[data-ward-free]')) {
+        Q.khatmaFree(true);
+        Q.toast('القراءة الحرة مفتوحة النهارده');
+        A.viewPage(n);
+      }
+    });
+
+    // turning: a swipe on the page, or the arrow keys on a desk
+    var x0 = null, y0 = null;
+    mpage.addEventListener('touchstart', function (e) {
+      var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY;
+    }, { passive: true });
+    mpage.addEventListener('touchend', function (e) {
+      if (x0 === null) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - x0, dy = t.clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > 70) return;
+      // right-to-left is the way forward in an Arabic book
+      if (dx < 0 && n < total) location.hash = '#/p/' + (n + 1);
+      if (dx > 0 && n > 1) location.hash = '#/p/' + (n - 1);
+    }, { passive: true });
+    if (readerState.pageKeys) document.removeEventListener('keydown', readerState.pageKeys);
+    readerState.pageKeys = function (e) {
+      if (e.key === 'ArrowLeft' && n < total) location.hash = '#/p/' + (n + 1);
+      if (e.key === 'ArrowRight' && n > 1) location.hash = '#/p/' + (n - 1);
+    };
+    document.addEventListener('keydown', readerState.pageKeys);
+    if (focus && focus.a) {
+      var el = document.getElementById('a' + focus.a);
+      if (el) el.classList.add('is-target');
+    }
+  };
+
   A.getReaderAyah = function () { return readerState.a || 0; };
 })(window.App);

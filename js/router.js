@@ -126,6 +126,7 @@
         return;
       }
     }
+    if (r.parts[0] === 'p') { settle(A.viewPage(r.parts[1]), key); return; }
     if (r.parts[0] === 'index') { settle(A.viewIndex(r.params.tab), key); return; }
     if (r.parts[0] === 'saved') { settle(A.viewSaved(r.params.tab), key); return; }
     if (r.parts[0] === 'settings') { settle(A.viewSettings(), key); return; }
