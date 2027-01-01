@@ -151,6 +151,7 @@ window.Q = (function () {
     if (state.meta) return state.meta;
     var d = await getJSON('data/surahs.json');
     state.meta = d; state.surahs = d.surahs;
+    try { await getPages(); } catch (e) {}     // the ward is counted in pages
     return d;
   }
   async function getJuz() {
@@ -535,21 +536,58 @@ window.Q = (function () {
     }
   };
   /* ---------------- the khatma plan ----------------
-     A target in days, counted from the surah table itself: the plan turns a
-     number of days into a daily portion of ayat, so today's portion always
-     starts where yesterday's ended. Nothing here is typed by hand. */
-  var KHATMA_DAYS = [0, 30, 60, 90, 180];
+     A plan is a number of days he chooses. The mushaf is divided by the surah
+     table itself, so every day's ward begins exactly where the day before it
+     ended, and it is measured in ayat and in the mushaf's own pages. Today's
+     ward is a ceiling, not a target: the reader stops at its last ayah and
+     says so in the app's own voice, and he can lift it for the day or end the
+     plan if he wants to read on. */
+  var KHATMA_DAYS = [30, 60, 90, 180];
+  var KHATMA_MAX = 604;
+
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
   function khatmaState() {
     try {
       var raw = JSON.parse(localStorage.getItem('q.khatma') || 'null');
-      if (raw && raw.days > 0) return raw;
+      if (raw && raw.days > 0) { raw.marks = raw.marks || {}; return raw; }
     } catch (e) {}
     return null;
   }
+  function khatmaWrite(plan) {
+    try { localStorage.setItem('q.khatma', JSON.stringify(plan)); } catch (e) {}
+  }
   function khatmaSet(days) {
     if (!days) { try { localStorage.removeItem('q.khatma'); } catch (e) {} return; }
-    try { localStorage.setItem('q.khatma', JSON.stringify({ days: days, start: new Date().toISOString().slice(0, 10) })); } catch (e) {}
+    var d = Math.max(1, Math.min(KHATMA_MAX, Math.round(days)));
+    khatmaWrite({ days: d, start: todayKey(), marks: {} });
   }
+  function khatmaDayNo(plan) {
+    var a = new Date(plan.start + 'T00:00:00');
+    var b = new Date(todayKey() + 'T00:00:00');
+    var n = Math.round((b.getTime() - a.getTime()) / 86400000) + 1;
+    return Math.max(1, Math.min(plan.days, n));
+  }
+  function khatmaMark(day) {
+    var plan = khatmaState(); if (!plan) return null;
+    var d = day || khatmaDayNo(plan);
+    plan.marks[String(d)] = true;
+    khatmaWrite(plan);
+    return d;
+  }
+  function khatmaUnmark(day) {
+    var plan = khatmaState(); if (!plan) return;
+    delete plan.marks[String(day)];
+    khatmaWrite(plan);
+  }
+  function khatmaFree(on) {
+    var plan = khatmaState(); if (!plan) return;
+    plan.free = on ? todayKey() : '';
+    khatmaWrite(plan);
+  }
+
   function verseIndex(s, a) {
     var surahs = (state.meta && state.meta.surahs) || [];
     var n = 0;
@@ -568,28 +606,110 @@ window.Q = (function () {
     }
     return { s: 114, a: ((surahs[113] || {}).verses) || 6 };
   }
+  function totalAyat() {
+    var t = 0;
+    ((state.meta && state.meta.surahs) || []).forEach(function (x) { t += x.verses; });
+    return t;
+  }
+  async function getPages() {
+    if (state.pages) return state.pages;
+    state.pages = await getJSON('data/pages.json');
+    return state.pages;
+  }
+  function pageStarts() {
+    var pages = state.pages || [];
+    if (state._pgIdx && state._pgIdx.length === pages.length) return state._pgIdx;
+    state._pgIdx = pages.map(function (x) { return verseIndex(x.s, x.a); });
+    return state._pgIdx;
+  }
+  function pageOf(s, a) {
+    var pages = state.pages || [];
+    if (!pages.length) return 0;
+    var idx = verseIndex(s, a), st = pageStarts();
+    var lo = 0, hi = pages.length - 1, best = 0;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (st[mid] <= idx) { best = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return pages[best].p;
+  }
+  /* a day's ward is measured in the mushaf's own pages, because that is what
+     a reader actually turns; the ayat count follows from the page break */
+  function khatmaWardFor(plan, day) {
+    var total = totalAyat();
+    var pages = state.pages || [];
+    var P = pages.length;
+    if (!total) return null;
+    if (!P) {                                   // pages not loaded yet: fall back to ayat
+      var perDay = Math.ceil(total / plan.days);
+      var f = (day - 1) * perDay, t = Math.min(total - 1, f + perDay - 1);
+      return { fromIdx: f, toIdx: t, startPage: 0, endPage: 0, pages: 0, ayat: t - f + 1 };
+    }
+    var sp = Math.floor((day - 1) * P / plan.days) + 1;
+    var ep = Math.floor(day * P / plan.days);
+    if (ep < sp) ep = sp;
+    if (ep > P) ep = P;
+    var pFrom = pages[sp - 1], pTo = pages[ep - 1];
+    var next = ep < P ? pages[ep] : null;
+    var fromIdx = verseIndex(pFrom.s, pFrom.a);
+    var toIdx = next ? Math.max(fromIdx, verseIndex(next.s, next.a) - 1) : total - 1;
+    return {
+      fromIdx: fromIdx, toIdx: toIdx, startPage: sp, endPage: ep,
+      pages: ep - sp + 1, ayat: toIdx - fromIdx + 1
+    };
+  }
   function khatmaPlan() {
     var plan = khatmaState();
     if (!plan) return null;
-    var total = 0;
-    ((state.meta && state.meta.surahs) || []).forEach(function (x) { total += x.verses; });
+    var total = totalAyat();
     if (!total) return null;
-    var perDay = Math.ceil(total / plan.days);
-    var day = 1;
-    try {
-      var d0 = new Date(plan.start + 'T00:00:00');
-      day = Math.floor((Date.now() - d0.getTime()) / 86400000) + 1;
-      day = Math.max(1, Math.min(plan.days, day));
-    } catch (e) {}
-    var from = (day - 1) * perDay;
-    var to = Math.min(total - 1, from + perDay - 1);
+    var day = khatmaDayNo(plan);
+    var w = khatmaWardFor(plan, day);
+    var from = versePos(w.fromIdx), to = versePos(w.toIdx);
+    var todayDone = !!plan.marks[String(day)];
+    // progress: the furthest day marked done, or how far he has read today
+    var doneIdx = 0;
+    Object.keys(plan.marks || {}).forEach(function (k) {
+      var d = Number(k);
+      if (!d || d > plan.days) return;
+      var ww = khatmaWardFor(plan, d);
+      if (ww && ww.toIdx + 1 > doneIdx) doneIdx = ww.toIdx + 1;
+    });
     var last = state.last;
-    var done = (last && last.s) ? verseIndex(last.s, last.a) + 1 : 0;
+    if (last && last.s) {
+      var read = verseIndex(last.s, last.a) + 1;
+      if (read > w.fromIdx) doneIdx = Math.max(doneIdx, Math.min(w.toIdx + 1, read));
+    }
+    doneIdx = Math.max(0, Math.min(total, doneIdx));
     return {
-      days: plan.days, day: day, perDay: perDay,
-      from: versePos(from), to: versePos(to),
-      pct: Math.max(0, Math.min(100, Math.round((done / total) * 100)))
+      days: plan.days, day: day, total: total,
+      from: from, to: to, fromIdx: w.fromIdx, toIdx: w.toIdx,
+      ayat: w.ayat, pageFrom: w.startPage, pageTo: w.endPage, pages: w.pages,
+      perDay: w.ayat, perDayPages: w.pages,
+      done: todayDone, doneDays: Object.keys(plan.marks || {}).length,
+      freeToday: plan.free === todayKey(),
+      doneAyat: doneIdx,
+      pct: Math.round((doneIdx / total) * 100),
+      daysLeft: Math.max(0, plan.days - day),
+      marks: plan.marks || {}
     };
+  }
+  /* where the reader has to stop today, if anywhere */
+  function khatmaGate(s, a) {
+    var p = khatmaPlan();
+    if (!p) return { blocked: false, ward: null };
+    if (p.freeToday) return { blocked: false, ward: p, free: true };
+    return { blocked: verseIndex(s, a) > p.toIdx, ward: p, done: p.done };
+  }
+  function khatmaJuzDone(juzList, doneIdx) {
+    // a juz counts as read once the position has passed its last ayah
+    var out = [];
+    for (var i = 0; i < juzList.length; i++) {
+      var st = verseIndex(juzList[i].s, juzList[i].a);
+      var en = (i + 1 < juzList.length) ? verseIndex(juzList[i + 1].s, juzList[i + 1].a) : totalAyat();
+      out.push({ start: st, end: en, done: doneIdx >= en, cur: doneIdx > st && doneIdx < en });
+    }
+    return out;
   }
 
   /* ---------------- the help mode ----------------
@@ -1196,6 +1316,9 @@ window.Q = (function () {
     observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
     helpOn: helpOn, findHelp: findHelp, setHelp: setHelp, pct: pct,
     khatmaPlan: khatmaPlan, khatmaSet: khatmaSet, khatmaState: khatmaState, KHATMA_DAYS: KHATMA_DAYS,
+    khatmaMark: khatmaMark, khatmaUnmark: khatmaUnmark, khatmaFree: khatmaFree, khatmaGate: khatmaGate,
+    khatmaDayNo: khatmaDayNo, khatmaJuzDone: khatmaJuzDone, verseIndex: verseIndex, versePos: versePos,
+    totalAyat: totalAyat, pageOf: pageOf, getPages: getPages, todayKey: todayKey, KHATMA_MAX: KHATMA_MAX,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
     STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,

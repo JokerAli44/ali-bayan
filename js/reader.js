@@ -98,6 +98,46 @@ window.App = window.App || {};
     var juzStarts = {};
     juzList.forEach(function (j) { if (j.s === n && j.a > 1) juzStarts[j.a] = j.juz; });
 
+    // ---- today's ward ----
+    // while a khatma plan runs, the reader knows where today's portion starts
+    // and where it ends: the ward is a ceiling, and the page says so in the
+    // app's own voice instead of simply stopping.
+    var gate = Q.khatmaGate(n, 1);
+    var ward = (gate.ward && !gate.free) ? gate.ward : null;
+    var wardBase = Q.verseIndex(n, 1);
+    var wardCut = ward ? Math.max(0, Math.min(meta.verses, ward.toIdx - wardBase + 1)) : meta.verses;
+    var wardStartAt = ward ? (ward.fromIdx - wardBase + 1) : 0;   // 1-based, 0 when the ward starts elsewhere
+    if (wardStartAt < 1 || wardStartAt > meta.verses) wardStartAt = 0;
+    var wardLocked = !!ward && wardCut < meta.verses;
+
+    function wardBand(kind, atEnd) {
+      var w = ward;
+      if (kind === 'start') {
+        return '<div class="wardband wardband--start">' +
+          '<i class="wardband__rule" aria-hidden="true"></i>' +
+          '<p class="wardband__k">بداية ورد النهارده</p>' +
+          '<p class="wardband__t">اليوم ' + ar(w.day) + ' من ' + ar(w.days) + ' · ' + ar(w.ayat) + ' آية' +
+          (w.pages ? ' · ' + ar(w.pages) + ' صفحات' : '') + '</p></div>';
+      }
+      var here = atEnd !== false;
+      var kick = w.done ? 'ورد النهارده خلص' : (here ? 'آخر ورد النهارده' : 'بعد ورد النهارده');
+      var say = w.done
+        ? 'الورد الجاي بكرة الصبح إن شاء الله. لو محتاج تقرا بره الورد النهارده، افتح القراءة الحرة.'
+        : (here
+          ? 'وصلت لآخر الورد بتاع النهارده. علّمه لما تخلصه، والباقي بكرة إن شاء الله.'
+          : 'السورة دي بعد آخر ورد النهارده. وردك النهارده من سورة ' + esc(Q.surahName(w.from.s)) + ' · الآية ' + ar(w.from.a) +
+            ' إلى سورة ' + esc(Q.surahName(w.to.s)) + ' · الآية ' + ar(w.to.a) + '.');
+      return '<div class="wardband wardband--end' + (here ? '' : ' wardband--far') + '" id="wardEnd">' +
+        '<i class="wardband__rule" aria-hidden="true"></i>' +
+        '<p class="wardband__k">' + kick + '</p>' +
+        '<p class="wardband__t">' + say + '</p>' +
+        '<div class="wardband__acts">' +
+        (w.done ? '' : '<button class="btn btn--sm btn--primary" type="button" data-ward-done>خلصت الورد</button>') +
+        '<button class="btn btn--sm" type="button" data-ward-free>القراءة الحرة النهارده</button>' +
+        '<a class="btn btn--sm btn--ghost" href="#/khatma">الختمة</a>' +
+        '</div></div>';
+    }
+
     function verseSpan(v) {
       // margin marks so the reader can see where a juz turns and where a sajdah falls
       var marg = '';
@@ -130,9 +170,14 @@ window.App = window.App || {};
     }
 
     function mushafBody() {
-      return surah.verses.map(function (v) {
-        return (juzStarts[v.n] ? juzDiv(juzStarts[v.n]) : '') + verseSpan(v);
-      }).join('');
+      var out = '';
+      var list = surah.verses.slice(0, wardCut);
+      list.forEach(function (v) {
+        if (wardStartAt && v.n === wardStartAt) out += wardBand('start');
+        out += (juzStarts[v.n] ? juzDiv(juzStarts[v.n]) : '') + verseSpan(v);
+      });
+      if (wardLocked) out += wardBand('end', wardCut > 0);
+      return out;
     }
 
     // tafsir mode: one continuous page, ayat flowing as in a printed mushaf,
@@ -140,13 +185,15 @@ window.App = window.App || {};
     function tafsirBody() {
       var groups = surah.tafsirs[src] || surah.tafsirs.muyassar;
       var srcLabel = src === 'saadi' ? 'السعدي' : 'الميسر';
-      return groups.map(function (g) {
+      var html = groups.map(function (g) {
+        var gTo = Math.min(g.to, wardCut);
+        if (g.from + 1 > gTo) return '';          // wholly beyond today's ward
         var segs = [], from = g.from;
-        for (var a = g.from + 1; a <= g.to; a++) {
+        for (var a = g.from + 1; a <= gTo; a++) {
           if (juzStarts[a]) { segs.push([from, a - 1]); from = a; }
         }
-        segs.push([from, g.to]);
-        var range = g.to > g.from ? 'الآيات ' + ar(g.from) + '–' + ar(g.to) : 'الآية ' + ar(g.from);
+        segs.push([from, gTo]);
+        var range = gTo > g.from ? 'الآيات ' + ar(g.from) + '–' + ar(gTo) : 'الآية ' + ar(g.from);
         var body = segs.map(function (sg) {
           var txt = '';
           for (var k = sg[0]; k <= sg[1]; k++) txt += verseSpan(surah.verses[k - 1]);
@@ -160,6 +207,9 @@ window.App = window.App || {};
           '<span class="tnote__range">' + range + '</span></p>' +
           '<p class="tnote__body">' + g.text + '</p></aside></div>';
       }).join('');
+      if (wardStartAt) html = wardBand('start') + html;
+      if (wardLocked) html += wardBand('end', wardCut > 0);
+      return html;
     }
 
     function bodyHtml() {
@@ -199,11 +249,11 @@ window.App = window.App || {};
         ' surah-' + (meta.verses > 100 ? 'long' : meta.verses > 20 ? 'mid' : 'short') + '" id="page">' +
       '<span class="ribbon" aria-hidden="true"><i></i><b></b></span>' +
       '<span class="lamp" aria-hidden="true"></span>' +
-      (meta.bismillahPre ? '<div class="bism-wrap"><span class="bism__rule" aria-hidden="true"></span>' +
+      (meta.bismillahPre && wardCut > 0 ? '<div class="bism-wrap"><span class="bism__rule" aria-hidden="true"></span>' +
         '<p class="bismillah">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>' + A.ORN + '</div>' : '') +
       '<div class="ayat" id="ayat">' + bodyHtml() + '</div>' +
-      '<div class="surah-end"><span class="surah-end__orn" aria-hidden="true">' + ENDORN + '</span>' +
-      '<p>انتهت سورة ' + esc(meta.name) + '</p></div></div>' +
+      (wardCut >= meta.verses ? '<div class="surah-end"><span class="surah-end__orn" aria-hidden="true">' + ENDORN + '</span>' +
+        '<p>انتهت سورة ' + esc(meta.name) + '</p></div>' : '') + '</div>' +
       '<nav class="pager">' + prev + next + '</nav>' +
       A.footer();
 
@@ -245,6 +295,7 @@ window.App = window.App || {};
       e.preventDefault();
       var val = parseInt(jump.a.value, 10);
       if (!val || val < 1 || val > meta.verses) { jump.a.focus(); return; }
+      if (wardLocked && val > wardCut) { val = wardCut; Q.toast('ده آخر ورد النهارده'); }
       history.replaceState(null, '', '#/s/' + n + '/' + val);
       scrollToAyah(val, true);
     });
@@ -263,6 +314,46 @@ window.App = window.App || {};
         if (act.dataset.act === 'copy') Q.copyAyah(n, a);
       }
     });
+
+    // the ward's own two ways out, and the automatic mark at its last ayah
+    function markWardDone() {
+      if (!ward || ward.done) return;
+      Q.khatmaMark(ward.day);
+      Q.setLast(ward.to.s, ward.to.a);
+      var band = document.getElementById('wardEnd');
+      if (band) {
+        band.classList.add('is-done');
+        var k = band.querySelector('.wardband__k'), t = band.querySelector('.wardband__t');
+        if (k) k.textContent = 'ورد النهارده خلص';
+        if (t) t.textContent = 'الورد الجاي بكرة الصبح إن شاء الله. لو محتاج تقرا بره الورد النهارده، افتح القراءة الحرة.';
+        var b = band.querySelector('[data-ward-done]');
+        if (b) b.remove();
+      }
+      Q.toast('تمّ ورد النهارده · اليوم ' + ar(ward.day));
+    }
+    main.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ward-done]')) { markWardDone(); return; }
+      if (e.target.closest('[data-ward-free]')) {
+        Q.khatmaFree(true);
+        Q.toast('القراءة الحرة مفتوحة النهارده');
+        A.viewReader(n, readerState.a || 0);
+        return;
+      }
+    });
+    if (ward && !ward.done && ward.toIdx >= wardBase && ward.toIdx < wardBase + meta.verses) {
+      var endEl = document.getElementById('a' + ward.to.a);
+      if (endEl && 'IntersectionObserver' in window) {
+        var dwell = null;
+        var wardIO = new IntersectionObserver(function (ents) {
+          ents.forEach(function (en) {
+            if (en.isIntersecting && !dwell) {
+              dwell = setTimeout(function () { wardIO.disconnect(); markWardDone(); }, 1200);
+            } else if (!en.isIntersecting && dwell) { clearTimeout(dwell); dwell = null; }
+          });
+        }, { threshold: 0.5 });
+        wardIO.observe(endEl);
+      }
+    }
 
     function bindMarks() {
       main.querySelectorAll('.amark').forEach(function (m) {
@@ -393,7 +484,14 @@ window.App = window.App || {};
 
   function scrollToAyah(n, smooth) {
     var el = document.getElementById('a' + n);
-    if (!el) return;
+    if (!el) {
+      var band = document.getElementById('wardEnd');
+      if (band) {
+        var y = band.getBoundingClientRect().top + window.pageYOffset - 84;
+        window.scrollTo({ top: Math.max(0, y), behavior: smooth === false ? 'instant' : 'smooth' });
+      }
+      return;
+    }
     $$('.ayah.is-target').forEach(function (a) { a.classList.remove('is-target'); });
     el.classList.add('is-target');
     var go = function () {

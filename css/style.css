@@ -3407,3 +3407,77 @@ img, svg, canvas, video, table { max-width: 100%; }
 .kh-juz.is-cur { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
 .kh-juz.is-cur::after { content: ''; position: absolute; top: 3px; inset-inline-end: 3px; width: 5px; height: 5px; background: var(--brass); transform: rotate(45deg); }
 @media (max-width: 360px) { .kh-juzgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ============================================================
+   phase 11 — the ward: a plan counted in pages and ayat, with
+   the day's ceiling drawn in the reader itself
+   ============================================================ */
+.kh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.kh-chip {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  font-family: var(--f-ui); font-size: .7rem; color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: 2px; padding: 4px 9px;
+  background: var(--surface);
+}
+.kh-chip b { font-family: var(--f-title); font-size: .9rem; color: var(--brass-700); }
+[data-mode="dark"] .kh-chip b { color: var(--brass-300); }
+.kh-chip--soft { color: var(--text-soft); border-style: dashed; }
+.kh-note {
+  font-family: var(--f-body); font-size: .78rem; line-height: 1.8; color: var(--text-soft);
+  margin: 11px 0 0; padding-inline-start: 11px; border-inline-start: 2px solid var(--brass-300);
+}
+.kh-card.is-done { border-color: var(--brass-400); }
+.kh-card.is-done .kh-k { color: var(--brass-700); }
+.btn.is-done { border-color: var(--brass); color: var(--brass-700); background: var(--mark); }
+[data-mode="dark"] .btn.is-done { color: var(--brass-300); }
+.btn.is-done svg { width: 14px; height: 14px; }
+
+/* the number of days is typed, so the field reads like a ruled line, not a box */
+.kh-field { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.kh-field label { font-family: var(--f-ui); font-size: .74rem; color: var(--text-soft); white-space: nowrap; }
+.kh-field input {
+  flex: 1; min-width: 0; font-family: var(--f-title); font-size: 1rem; text-align: center;
+  color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 2px; padding: 9px 10px; -moz-appearance: textfield;
+}
+.kh-field input::-webkit-outer-spin-button, .kh-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.kh-field input:focus { outline: none; border-color: var(--brass); box-shadow: inset 0 -2px 0 var(--brass); }
+.kh-planline { font-family: var(--f-ui); font-size: .7rem; color: var(--text-soft); margin: 10px 0 0; }
+
+/* the days as a register: every day a ruled cell, done / today / waiting */
+.kh-days { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; }
+.kh-day-cell {
+  display: grid; place-items: center; padding: 7px 0 6px;
+  font-family: var(--f-title); font-size: .78rem; color: var(--text-soft);
+  border: 1px solid var(--line); border-radius: 2px; background: var(--surface);
+}
+.kh-day-cell.is-done { color: var(--brass-700); border-color: var(--brass-300); background: var(--mark); }
+[data-mode="dark"] .kh-day-cell.is-done { color: var(--brass-300); }
+.kh-day-cell.is-cur { color: var(--text); border-color: var(--brass); box-shadow: inset 0 -2px 0 var(--brass); }
+.kh-day-cell.is-wait { opacity: .6; }
+.sect__n { font-family: var(--f-ui); font-size: .68rem; color: var(--text-soft); }
+
+.kh-juz i { font-family: var(--f-ui); font-size: .5rem; font-style: normal; color: var(--text-soft); }
+.kh-juz.is-done i, .kh-juz.is-cur i { color: var(--brass-700); }
+[data-mode="dark"] .kh-juz.is-done i, [data-mode="dark"] .kh-juz.is-cur i { color: var(--brass-300); }
+
+/* the ward's two markers inside the mushaf: ruled, quiet, unmistakable */
+.wardband {
+  position: relative; margin: 18px 0; padding: 12px 14px 11px;
+  border: 1px solid var(--brass-400); border-radius: 2px; background: var(--surface);
+}
+.wardband__rule { position: absolute; inset-inline: 10px; top: 0; height: 1px; background: var(--brass-300); opacity: .5; }
+.wardband__k {
+  font-family: var(--f-ui); font-size: .62rem; letter-spacing: .12em; color: var(--brass-700);
+  margin: 0 0 4px;
+}
+[data-mode="dark"] .wardband__k { color: var(--brass-300); }
+.wardband__t { font-family: var(--f-body); font-size: .84rem; line-height: 1.8; color: var(--text); margin: 0; }
+.wardband--start { border-style: dashed; background: transparent; }
+.wardband--end { border-color: var(--brass); box-shadow: var(--sh-1); }
+.wardband__acts { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.wardband__acts .btn { flex: 0 0 auto; }
+.wardband.is-done { border-color: var(--brass-300); }
+.kh-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.kh-presets .kh-opt { width: 100%; padding: 10px 4px; font-size: .74rem; }
+@media (max-width: 340px) { .kh-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

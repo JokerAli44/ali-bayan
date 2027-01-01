@@ -353,7 +353,8 @@ window.App = window.App || {};
         '<p class="khatma__range">من <b>سورة ' + esc(Q.surahName(kp.from.s)) + '</b> · الآية ' + ar(kp.from.a) +
         ' <span>إلى</span> <b>سورة ' + esc(Q.surahName(kp.to.s)) + '</b> · الآية ' + ar(kp.to.a) + '</p>' +
         '<div class="khatma__bar"><i style="width:' + kp.pct + '%"></i></div>' +
-        '<div class="khatma__foot"><span>' + Q.pct(kp.pct) + ' من الختمة · ' + ar(kp.perDay) + ' آية كل يوم</span>' +
+        '<div class="khatma__foot"><span>' + Q.pct(kp.pct) + ' من الختمة · ' + ar(kp.ayat) + ' آية' +
+          (kp.pages ? ' · ' + ar(kp.pages) + ' صفحات' : '') + ' النهارده</span>' +
         '<a class="btn btn--sm btn--primary" href="#/s/' + kp.from.s + '/' + kp.from.a + '">اقرأ الورد</a></div>' +
         '</div></section>'
       : '';
@@ -434,9 +435,10 @@ window.App = window.App || {};
   };
 
   /* ---------------- the khatma section ----------------
-     Its own screen: the plan, today's portion, the thirty ajza as a drawn
-     register, and the numbers that make a plan mean something. The reader
-     itself stays exactly as it was, plain mushaf reading. */
+     Its own screen: the plan, today's ward with its pages and ayat, the days
+     as a register, and the thirty ajza with their page ranges. The reader
+     itself stays plain mushaf reading; the ward only adds its two markers and
+     its ceiling there. */
   A.viewKhatma = async function () {
     A.bar({ title: 'الختمة', sub: 'خطة · ورد · تقدّم', back: '#/' });
     A.tabs('home');
@@ -450,22 +452,12 @@ window.App = window.App || {};
       main.innerHTML = A.errorBlock('تعذّر تحميل بيانات المصحف', e); A.bindRetry(); return;
     }
     try { juzList = await Q.getJuz(); } catch (e) { juzList = []; }
+    try { await Q.getPages(); } catch (e) {}
 
-    var surahs = meta.surahs || [];
-    var total = 0;
-    surahs.forEach(function (x) { total += x.verses; });
-    function before(s, a) {
-      var n = 0;
-      surahs.forEach(function (x) {
-        if (x.number < s) n += x.verses;
-        else if (x.number === s) n += Math.max(0, Math.min(a - 1, x.verses - 1));
-      });
-      return n;
-    }
-    var last = Q.state.last;
-    var done = (last && last.s) ? before(last.s, last.a) + 1 : 0;
-    var pct = total ? Math.round((done / total) * 100) : 0;
+    var total = Q.totalAyat();
     var kp = Q.khatmaPlan();
+    var doneIdx = kp ? Math.min(kp.total, kp.doneAyat) : ((Q.state.last && Q.state.last.s) ? Q.verseIndex(Q.state.last.s, Q.state.last.a) + 1 : 0);
+    var pct = total ? Math.round((doneIdx / total) * 100) : 0;
 
     // the ring: drawn, with the share of the mushaf read
     var R = 54, C = 2 * Math.PI * R;
@@ -476,68 +468,99 @@ window.App = window.App || {};
       '<circle class="kh-ring__in" cx="64" cy="64" r="' + (R - 9) + '"/>' +
       '</svg>';
 
-    var planHead = kp
-      ? '<div class="kh-hero__num"><b>' + Q.pct(pct) + '</b><span>من الختمة</span></div>'
-      : '<div class="kh-hero__num"><b>' + Q.pct(pct) + '</b><span>من الختمة</span></div>';
-
-    var planMeta = kp
+    var heroMeta = kp
       ? '<div class="kh-hero__meta"><span>اليوم ' + ar(kp.day) + ' من ' + ar(kp.days) + '</span><i></i>' +
-        '<span>' + ar(kp.perDay) + ' آية كل يوم</span><i></i><span>باقي ' + ar(Math.max(0, kp.days - kp.day)) + ' يوم</span></div>'
-      : '<div class="kh-hero__meta"><span>مفيش خطة لسه</span><i></i><span>اختار مدة تحت ويبدأ الورد من بكرة</span></div>';
+        '<span>' + ar(kp.perDayPages) + ' صفحات كل يوم</span><i></i>' +
+        '<span>باقي ' + ar(kp.daysLeft) + ' يوم</span></div>'
+      : '<div class="kh-hero__meta"><span>مفيش خطة لسه</span><i></i><span>اكتب عدد الأيام تحت ويبدأ الورد من النهارده</span></div>';
 
-    var portion = kp
-      ? '<div class="kh-card">' +
+    // today's ward: the range, what it is worth in ayat and in pages, and the way in
+    var ward = kp
+      ? '<div class="kh-card' + (kp.done ? ' is-done' : '') + '">' +
         '<div class="kh-card__top"><span class="kh-k">ورد النهارده</span><i class="kh-rule"></i>' +
         '<b class="kh-day">اليوم ' + ar(kp.day) + '</b></div>' +
         '<p class="kh-range">من <b>سورة ' + esc(Q.surahName(kp.from.s)) + '</b> · الآية ' + ar(kp.from.a) +
         ' <span>إلى</span> <b>سورة ' + esc(Q.surahName(kp.to.s)) + '</b> · الآية ' + ar(kp.to.a) + '</p>' +
+        '<div class="kh-chips">' +
+        '<span class="kh-chip"><b>' + ar(kp.ayat) + '</b> آية</span>' +
+        (kp.pages ? '<span class="kh-chip"><b>' + ar(kp.pages) + '</b> صفحات</span>' +
+          '<span class="kh-chip kh-chip--soft">ص ' + ar(kp.pageFrom) + (kp.pageTo > kp.pageFrom ? '–' + ar(kp.pageTo) : '') + '</span>' : '') +
+        '</div>' +
         '<div class="kh-acts">' +
         '<a class="btn btn--sm btn--primary" href="#/s/' + kp.from.s + '/' + kp.from.a + '">اقرأ الورد</a>' +
-        '<button class="btn btn--sm" type="button" data-kh-done="' + kp.to.s + ':' + kp.to.a + '">خلّصته</button>' +
+        (kp.done
+          ? '<button class="btn btn--sm is-done" type="button" data-kh-undo="' + kp.day + '">' + Q.icons.check + ' خلص النهارده</button>'
+          : '<button class="btn btn--sm" type="button" data-kh-done="' + kp.to.s + ':' + kp.to.a + '">خلّصته</button>') +
         '<a class="btn btn--sm btn--ghost" href="#/s/' + kp.to.s + '/' + kp.to.a + '">آخر الورد</a>' +
-        '</div></div>'
+        '</div>' +
+        (kp.done ? '<p class="kh-note">ورد النهارده خلص. الورد الجاي بكرة الصبح إن شاء الله، ومش هتقدر تقرا بعده النهارده إلا لو فتحت القراءة الحرة.</p>' : '') +
+        (kp.freeToday ? '<p class="kh-note">القراءة الحرة مفتوحة النهارده. الورد لسه محسوب زي ما هو.</p>' : '') +
+        '</div>'
       : '<div class="kh-card kh-card--empty"><b>لسه مفيش خطة</b>' +
-        '<p>اختار مدة الختمة تحت، والتطبيق يقسّم لك المصحف ورد كل يوم، ويحسبلك واصل فين.</p></div>';
+        '<p>اكتب عدد الأيام اللي تحبها تحت، والتطبيق يقسّم لك المصحف ورد كل يوم بالآيات والصفحات.</p></div>';
 
-    // the thirty ajza, each one a cell that knows whether it is behind or ahead
     var juzDone = 0;
-    var starts = juzList.map(function (j) { return before(j.s, j.a); });
+    var jz = Q.khatmaJuzDone(juzList, doneIdx);
     var juzHtml = juzList.map(function (j, i) {
-      var start = starts[i];
-      var end = (i + 1 < starts.length) ? starts[i + 1] : total;
-      var isDone = done > end;      // finished only once the next juz has begun
-      var isCur = !isDone && done > start;
-      if (isDone) juzDone++;
-      return '<a class="kh-juz' + (isDone ? ' is-done' : '') + (isCur ? ' is-cur' : '') + '" href="#/s/' + j.s + '/' + j.a + '">' +
-        '<b>' + ar(j.juz) + '</b><small>' + esc(Q.surahName(j.s)) + '</small></a>';
+      var st = jz[i];
+      if (st.done) juzDone++;
+      var p1 = Q.pageOf(j.s, j.a);
+      var nextJ = juzList[i + 1];
+      var p2 = nextJ ? Q.pageOf(nextJ.s, nextJ.a) : 604;
+      if (p2 > p1) p2 -= 1;
+      return '<a class="kh-juz' + (st.done ? ' is-done' : '') + (st.cur ? ' is-cur' : '') + '" href="#/s/' + j.s + '/' + j.a + '">' +
+        '<b>' + ar(j.juz) + '</b><small>' + esc(Q.surahName(j.s)) + '</small>' +
+        '<i>ص ' + ar(p1) + (p2 > p1 ? '–' + ar(p2) : '') + '</i></a>';
     }).join('');
 
-    var daysLeft = kp ? Math.max(0, kp.days - kp.day) : 0;
-    var statsHtml =
-      '<div class="kh-stats">' +
-      '<div class="kh-stat"><b>' + ar(done) + '</b><span>آية مقروءة</span></div>' +
-      '<div class="kh-stat"><b>' + ar(Math.max(0, total - done)) + '</b><span>باقية</span></div>' +
-      '<div class="kh-stat"><b>' + ar(juzDone) + ' من ٣٠</b><span>أجزاء خلصت</span></div>' +
-      '</div>';
+    var daysHtml = '';
+    if (kp) {
+      var cells = '';
+      for (var d = 1; d <= kp.days; d++) {
+        var cls = kp.marks[String(d)] ? ' is-done' : (d === kp.day ? ' is-cur' : '');
+        if (d > kp.day && !kp.marks[String(d)]) cls += ' is-wait';
+        cells += '<span class="kh-day-cell' + cls + '">' + ar(d) + '</span>';
+      }
+      daysHtml = '<section class="sect"><div class="sect__head"><h2>أيام الخطة</h2>' +
+        '<span class="sect__n">' + ar(kp.doneDays) + ' من ' + ar(kp.days) + '</span></div>' +
+        '<div class="kh-days">' + cells + '</div></section>';
+    }
 
     var planOpts = Q.KHATMA_DAYS.map(function (d) {
-      var on = d === 0 ? !kp : (kp && kp.days === d);
+      var on = kp && kp.days === d;
       return '<button class="kh-opt' + (on ? ' is-on' : '') + '" type="button" data-kh-plan="' + d + '">' +
-        (d ? ar(d) + ' يوم' : 'بدون خطة') + '</button>';
+        ar(d) + ' يوم</button>';
     }).join('');
+
+    var planLine = kp
+      ? '<p class="kh-planline">' + ar(kp.days) + ' يوم · ' + ar(kp.perDayPages) + ' صفحات في اليوم · ' +
+        ar(kp.perDay) + ' آية في اليوم</p>'
+      : '<p class="kh-planline">المصحف ٦٠٤ صفحات و٦٢٣٦ آية، والتقسيم بيتحسب من جدول السور نفسه.</p>';
 
     main.innerHTML =
       '<div class="phead"><p class="phead__kick">متابعة الختمة</p><h2 class="phead__t">الختمة</h2>' +
       '<p class="hint">خطتك، وردك، وواصل فين في المصحف. القراءة نفسها زي ما هي من غير أي تعقيد.</p></div>' +
-      '<section class="kh-hero">' + ring + planHead + planMeta + '</section>' +
-      portion +
-      statsHtml +
+      '<section class="kh-hero">' + ring +
+      '<div class="kh-hero__num"><b>' + Q.pct(pct) + '</b><span>من الختمة</span></div>' + heroMeta + '</section>' +
+      ward +
+      '<div class="kh-stats">' +
+      '<div class="kh-stat"><b>' + ar(doneIdx) + '</b><span>آية مقروءة</span></div>' +
+      '<div class="kh-stat"><b>' + ar(Math.max(0, total - doneIdx)) + '</b><span>باقية</span></div>' +
+      '<div class="kh-stat"><b>' + ar(juzDone) + ' من ٣٠</b><span>أجزاء خلصت</span></div>' +
+      '</div>' +
       '<section class="sect"><div class="sect__head"><h2>مدة الخطة</h2></div>' +
-      '<div class="kh-opts">' + planOpts + '</div>' +
+      '<div class="kh-field">' +
+      '<label for="khDays">عدد الأيام</label>' +
+      '<input id="khDays" type="text" inputmode="numeric" autocomplete="off" value="' + ar(kp ? kp.days : 30) + '" data-kh-days>' +
+      '<button class="btn btn--sm btn--primary" type="button" data-kh-apply>ابدأ</button>' +
+      '</div>' +
+      '<div class="kh-presets">' + planOpts + '</div>' +
+      planLine +
       '<div class="kh-links">' +
-      '<button class="btn btn--sm btn--ghost" type="button" data-kh-reset>ابدأ الخطة من النهارده</button>' +
-      '<button class="btn btn--sm btn--ghost" type="button" data-kh-clear>صفّر التقدّم</button>' +
+      (kp ? '<button class="btn btn--sm btn--ghost" type="button" data-kh-reset>ابدأ من النهارده</button>' : '') +
+      (kp ? '<button class="btn btn--sm btn--ghost" type="button" data-kh-clear>اقف الخطة</button>' : '') +
       '</div></section>' +
+      daysHtml +
       '<section class="sect"><div class="sect__head"><h2>الأجزاء الثلاثون</h2>' +
       '<a class="more" href="#/index?tab=juz">الفهرس ' + Q.icons.chevronL + '</a></div>' +
       '<div class="kh-juzgrid">' + juzHtml + '</div></section>' +
@@ -547,19 +570,38 @@ window.App = window.App || {};
     Q.observeReveal(main);
     Q.bindCounts(main);
 
+    function fromAr(v) {
+      return String(v == null ? '' : v).replace(/[٠-٩]/g, function (c) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)); })
+        .replace(/[^0-9]/g, '');
+    }
+    function applyDays(n) {
+      var d = Math.max(1, Math.min(604, Math.round(Number(fromAr(n)) || 0)));
+      if (!d) { Q.toast('اكتب عدد أيام صحيح'); return; }
+      Q.khatmaSet(d);
+      Q.toast('خطة الختمة: ' + ar(d) + ' يوم');
+      A.viewKhatma();
+    }
+    var daysInput = $('[data-kh-days]', main);
+    var apply = $('[data-kh-apply]', main);
+    if (apply) apply.addEventListener('click', function () { applyDays(daysInput ? daysInput.value : 0); });
+    if (daysInput) daysInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyDays(daysInput.value); }
+    });
     $$('[data-kh-plan]', main).forEach(function (b) {
-      b.addEventListener('click', function () {
-        var d = Number(b.dataset.khPlan) || 0;
-        Q.khatmaSet(d);
-        Q.toast(d ? 'خطة الختمة: ' + ar(d) + ' يوم' : 'اتشالت الخطة');
-        A.viewKhatma();
-      });
+      b.addEventListener('click', function () { applyDays(b.dataset.khPlan); });
     });
     var doneBtn = $('[data-kh-done]', main);
     if (doneBtn) doneBtn.addEventListener('click', function () {
       var p = doneBtn.dataset.khDone.split(':');
       Q.setLast(Number(p[0]), Number(p[1]));
-      Q.toast('اتعلّم الورد كامل');
+      Q.khatmaMark();
+      Q.toast('خلص ورد النهارده');
+      A.viewKhatma();
+    });
+    var undoBtn = $('[data-kh-undo]', main);
+    if (undoBtn) undoBtn.addEventListener('click', function () {
+      Q.khatmaUnmark(Number(undoBtn.dataset.khUndo));
+      Q.toast('اتشال تعليم النهارده');
       A.viewKhatma();
     });
     var reset = $('[data-kh-reset]', main);
@@ -570,8 +612,8 @@ window.App = window.App || {};
     });
     var clear = $('[data-kh-clear]', main);
     if (clear) clear.addEventListener('click', function () {
-      Q.setLast(1, 1);
-      Q.toast('اتصفّر التقدّم');
+      Q.khatmaSet(0);
+      Q.toast('اتشالت الخطة');
       A.viewKhatma();
     });
   };
