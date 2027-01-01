@@ -218,6 +218,33 @@ window.App = window.App || {};
 
   /* ---------------- dashboard ---------------- */
 
+  /* ---------------- the reading streak ----------------
+     Counted from the days the reader was actually opened, and shown as the
+     last fortnight laid out like a register: a filled cell is a day read. */
+  A.afterRoute = function (key) {
+    if (key !== 'home') return;
+    var main = document.getElementById('main');
+    if (!main || main.querySelector('.streak')) return;
+    var st = Q.streaks(), strip = Q.lastDays(14);
+    var cells = strip.map(function (d) {
+      return '<span class="streak__d' + (d.on ? ' is-on' : '') + (d.today ? ' is-today' : '') +
+        '" title="' + d.key + '"><b>' + Q.ar(d.n) + '</b></span>';
+    }).join('');
+    var say = st.current > 1 ? Q.ar(st.current) + ' أيام ورا بعض'
+      : (st.current === 1 ? 'النهارده أول يوم في الواصل' : 'لسه مفيش يوم متسجل');
+    var el = document.createElement('section');
+    el.className = 'sect streak';
+    el.innerHTML =
+      '<div class="sect__head"><h2>واصل القراءة</h2><span class="sect__n">' + say + '</span></div>' +
+      '<div class="streak__grid">' + cells + '</div>' +
+      '<p class="streak__foot"><span>أطول واصل: <b>' + Q.ar(st.longest) + '</b> يوم</span><i></i>' +
+      '<span>أيام قراءة: <b>' + Q.ar(st.total) + '</b></span><i></i>' +
+      '<span>آخر ١٤ يوم</span></p>';
+    var cont = main.querySelector('.cont');
+    if (cont && cont.parentNode === main) main.insertBefore(el, cont.nextSibling);
+    else main.insertBefore(el, main.firstChild);
+  };
+
   A.viewHome = async function () {
     A.bar({ home: true });
     A.tabs('home');

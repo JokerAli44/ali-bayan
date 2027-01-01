@@ -358,6 +358,7 @@ window.Q = (function () {
     bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4h11v16.5L12 16.4l-5.5 4.1Z"/></svg>',
     bookmarkOn: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.5 4h11v16.5L12 16.4l-5.5 4.1Z"/></svg>',
     note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14v10L14.5 19H5Z"/><path d="M14.5 19v-4.5H19"/><path d="M8.5 9h7M8.5 12.5h4"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h8.4M17.6 8.5H20M4 15.5h2.4M11.6 15.5H20"/><circle cx="15" cy="8.5" r="2.2"/><circle cx="9" cy="15.5" r="2.2"/></svg>',
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4"/><path d="M8 8l4-4 4 4"/><path d="M5.5 13v6.5h13V13"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12Z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1"/><rect x="13.4" y="5" width="3.6" height="14" rx="1"/></svg>',
@@ -992,7 +993,10 @@ window.Q = (function () {
   async function renderShare(canvas, opt) {
     var s = opt.s, a = opt.a, ratio = opt.ratio || '1:1', theme = opt.theme || 'ivory';
     var surah = await getSurah(s);
-    var verse = surah.verses[a - 1];
+    var from = Math.max(1, opt.from || a), to = Math.min(surah.verses.length, opt.to || a);
+    if (to < from) to = from;
+    var span = surah.verses.slice(from - 1, to);
+    var verse = span[0];
     var pal = SHARE[theme] || SHARE.ivory;
     var W = ratio === '9:16' ? 1080 : 1440;
     var H = ratio === '9:16' ? 1920 : 1440;
@@ -1009,11 +1013,22 @@ window.Q = (function () {
     document.body.appendChild(holder);
     var cap = ratio === '9:16' ? 96 : 112;
     var size = cap;
+    function refLine() {
+      return span.length > 1
+        ? 'سورة ' + esc(surahName(s)) + ' · الآيات ' + ar(from) + '–' + ar(to)
+        : 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(from);
+    }
+    // several ayat are separated by the same rosette the mushaf uses, so the
+    // card reads as a page and not as a paragraph
+    function bodyText(sz) {
+      return span.map(function (v, i) {
+        return esc(v.text) + (i < span.length - 1 ? roseSvg(v.n, pal, Math.round(sz * 0.5)) : '');
+      }).join(' ');
+    }
     // the largest size whose paragraph still fits the body, found by stepping down
     for (var pass = 0; pass < 32; pass++) {
       holder.innerHTML = cardHtml({
-        size: size, text: esc(verse.text), num: ar(a), pal: pal,
-        ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
+        size: size, text: bodyText(size), num: ar(to), pal: pal, ref: refLine()
       });
       var body = holder.querySelector('.sc-body');
       var ayah = holder.querySelector('.sc-ayah');
@@ -1024,8 +1039,7 @@ window.Q = (function () {
       if (size <= 40) { size = 40; break; }
     }
     var html = cardHtml({
-      size: size, text: esc(verse.text), num: ar(a), pal: pal,
-      ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
+      size: size, text: bodyText(size), num: ar(to), pal: pal, ref: refLine()
     });
     holder.remove();
 
@@ -1052,6 +1066,105 @@ window.Q = (function () {
     canvas.dataset.ready = '1';
   }
 
+
+  /* ---------------- reading days ----------------
+     One line per day the app was actually opened for reading. The streak is
+     counted from that record, never from a guess. */
+  function dayKey(d) {
+    d = d || new Date();
+    var m = d.getMonth() + 1, dd = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (dd < 10 ? '0' + dd : dd);
+  }
+  function daysLog() {
+    var a = J.read('q.days', []);
+    return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x); }) : [];
+  }
+  function markDay() {
+    var k = dayKey(), a = daysLog();
+    if (a.indexOf(k) !== -1) return false;
+    a.push(k); a.sort();
+    if (a.length > 800) a = a.slice(-800);
+    J.write('q.days', a);
+    return true;
+  }
+  function streaks() {
+    var a = daysLog(), seen = {}, i;
+    for (i = 0; i < a.length; i++) seen[a[i]] = 1;
+    var cur = 0, d = new Date();
+    if (!seen[dayKey(d)]) d.setDate(d.getDate() - 1);
+    while (seen[dayKey(d)]) { cur++; d.setDate(d.getDate() - 1); }
+    var best = 0, run = 0, prev = null;
+    for (i = 0; i < a.length; i++) {
+      var t = new Date(a[i] + 'T00:00:00');
+      if (prev && Math.round((t - prev) / 86400000) === 1) run++; else run = 1;
+      if (run > best) best = run;
+      prev = t;
+    }
+    return { current: cur, longest: best, total: a.length };
+  }
+  function lastDays(count) {
+    var seen = {}, a = daysLog(), i;
+    for (i = 0; i < a.length; i++) seen[a[i]] = 1;
+    var out = [], d = new Date();
+    d.setDate(d.getDate() - (count - 1));
+    for (i = 0; i < count; i++) {
+      var k = dayKey(d);
+      out.push({ key: k, on: !!seen[k], today: i === count - 1, n: d.getDate() });
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+
+  /* ---------------- recitation controls ----------------
+     Speed, ayah repeat and the pause between ayat. The audio engine already
+     reads these three from settings; this is the hand that sets them. */
+  function openReciteSheet() {
+    var st = state.settings;
+    function on(v, cur) { return Number(v) === Number(cur) ? ' is-on' : ''; }
+    var speeds = [0.75, 1, 1.25, 1.5], reps = [1, 2, 3, 5], gaps = [0, 1, 2, 3];
+    var sheet = openSheet(
+      '<div class="sheet__head"><h2>تحكم التلاوة</h2>' +
+      '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + I.close + '</button></div>' +
+      '<div class="set-col">' +
+      '<div class="pc-row"><span class="pc-k">السرعة</span><div class="pc-opts">' +
+      speeds.map(function (v) {
+        return '<button class="kh-opt' + on(v, st.speed || 1) + '" type="button" data-speed="' + v + '"><span dir="ltr">' +
+          (v === 1 ? 'عادي' : ar(String(v).replace('.', '٫')) + '×') + '</span></button>';
+      }).join('') + '</div></div>' +
+      '<div class="pc-row"><span class="pc-k">تكرار الآية</span><div class="pc-opts">' +
+      reps.map(function (v) {
+        return '<button class="kh-opt' + on(v, st.repeat || 1) + '" type="button" data-rep="' + v + '">' +
+          (v === 1 ? 'مرة' : ar(v) + ' مرات') + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="pc-row"><span class="pc-k">وقفة بين الآيات</span><div class="pc-opts">' +
+      gaps.map(function (v) {
+        return '<button class="kh-opt' + on(v, st.gap || 0) + '" type="button" data-gap="' + v + '">' +
+          (v === 0 ? 'بدون' : ar(v) + ' ثانية') + '</button>';
+      }).join('') + '</div></div>' +
+      '</div>' +
+      '<p class="hint">التكرار يشتغل على الآية اللي بتتسمع؛ وبعده يروح لللي بعدها. الوقفة بتديك وقت تردّد ورا القارئ.</p>',
+      { label: 'تحكم التلاوة' });
+
+    function paint() {
+      $$('[data-speed]', sheet).forEach(function (b) { b.classList.toggle('is-on', Number(b.dataset.speed) === Number(state.settings.speed || 1)); });
+      $$('[data-rep]', sheet).forEach(function (b) { b.classList.toggle('is-on', Number(b.dataset.rep) === Number(state.settings.repeat || 1)); });
+      $$('[data-gap]', sheet).forEach(function (b) { b.classList.toggle('is-on', Number(b.dataset.gap) === Number(state.settings.gap || 0)); });
+    }
+    sheet.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-speed],[data-rep],[data-gap]');
+      if (!b) return;
+      if (b.dataset.speed) { setSetting('speed', Number(b.dataset.speed)); if (audio.applyRate) audio.applyRate(); }
+      if (b.dataset.rep) setSetting('repeat', Number(b.dataset.rep));
+      if (b.dataset.gap) setSetting('gap', Number(b.dataset.gap));
+      paint();
+    });
+  }
+  function bindPlayerCtl() {
+    var b = document.getElementById('pCtl');
+    if (!b) return;
+    b.innerHTML = I.sliders;
+    b.addEventListener('click', function () { openReciteSheet(); });
+  }
 
   /* ---------------- motion ---------------- */
 
@@ -1340,6 +1453,8 @@ window.Q = (function () {
     khatmaMark: khatmaMark, khatmaUnmark: khatmaUnmark, khatmaFree: khatmaFree, khatmaGate: khatmaGate,
     khatmaDayNo: khatmaDayNo, khatmaJuzDone: khatmaJuzDone, verseIndex: verseIndex, versePos: versePos,
     totalAyat: totalAyat, pageOf: pageOf, getPages: getPages, todayKey: todayKey, KHATMA_MAX: KHATMA_MAX,
+    dayKey: dayKey, daysLog: daysLog, markDay: markDay, streaks: streaks, lastDays: lastDays,
+    openReciteSheet: openReciteSheet, bindPlayerCtl: bindPlayerCtl,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
     STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,

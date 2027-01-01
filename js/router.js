@@ -97,6 +97,7 @@
     Promise.resolve(p).then(function () {
       var main = document.getElementById('main');
       Q.stagger(main);
+      if (A.afterRoute) A.afterRoute(key);
       Q.bindCounts(main);
       Q.observeReveal(main);
       clearTimeout(animTimer);
@@ -167,6 +168,8 @@
   Q.applyTheme();
   Q.applySize();
   A.route();
+
+  if (Q.bindPlayerCtl) Q.bindPlayerCtl();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     // a shipped fix must never sit invisible on the phone: the worker checks

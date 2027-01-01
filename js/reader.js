@@ -73,6 +73,7 @@ window.App = window.App || {};
       return;
     }
     readerState.s = n; readerState.surah = surah; readerState.meta = meta;
+    Q.markDay();
 
     A.bar({
       title: 'سورة ' + meta.name,
@@ -87,6 +88,7 @@ window.App = window.App || {};
     var src = Q.state.settings.tafsir;
     var styleId = Q.state.settings.style;
     var tajweedOn = !!Q.state.settings.tajweed;
+    var hifzOn = !!Q.state.settings.hifz;
     var edTexts = null, tjTexts = null, textWarn = '';
     try {
       if (tajweedOn) { var td = await Q.getTajweed(n); tjTexts = td.v; }
@@ -117,7 +119,9 @@ window.App = window.App || {};
           '<i class="wardband__rule" aria-hidden="true"></i>' +
           '<p class="wardband__k">بداية ورد النهارده</p>' +
           '<p class="wardband__t">اليوم ' + ar(w.day) + ' من ' + ar(w.days) + ' · ' + ar(w.ayat) + ' آية' +
-          (w.pages ? ' · ' + ar(w.pages) + ' صفحات' : '') + '</p></div>';
+          (w.pages ? ' · ' + ar(w.pages) + ' صفحات' : '') + '</p>' +
+          '<div class="wardband__acts"><button class="btn btn--sm btn--ghost" type="button" data-ward-share>' +
+          Q.icons.share + ' شارك ورد النهارده</button></div></div>';
       }
       var here = atEnd !== false;
       var kick = w.done ? 'ورد النهارده خلص' : (here ? 'آخر ورد النهارده' : 'بعد ورد النهارده');
@@ -235,6 +239,7 @@ window.App = window.App || {};
         return '<option value="' + st.id + '"' + (st.id === styleId ? ' selected' : '') + '>' + esc(st.label) + '</option>';
       }).join('') + '</select></label>' +
       '<a class="tools__page" href="#/p/' + (Q.pageOf(n, ayah || 1) || 1) + '">وضع الصفحة</a>' +
+      '<button class="tools__tj" type="button" data-hifz aria-pressed="' + (hifzOn ? 'true' : 'false') + '">الحفظ</button>' +
       '<button class="tools__tj" type="button" data-tajweed aria-pressed="' + (tajweedOn ? 'true' : 'false') + '">التجويد</button>' +
       (tajweedOn ? '<button class="tools__tj tools__tj--ghost" type="button" data-tjlegend>دليل الألوان</button>' : '') +
       '<div class="tools__size">' +
@@ -246,7 +251,7 @@ window.App = window.App || {};
       '<button type="submit">اذهب</button></form>' +
       '</div>' +
       (textWarn ? '<p class="warn">' + esc(textWarn) + '</p>' : '') +
-      '<div class="page mode-' + Q.state.settings.mode + ' style-' + styleId + (tajweedOn ? ' is-tajweed' : '') +
+      '<div class="page mode-' + Q.state.settings.mode + ' style-' + styleId + (tajweedOn ? ' is-tajweed' : '') + (hifzOn ? ' hifz' : '') +
         ' surah-' + (meta.verses > 100 ? 'long' : meta.verses > 20 ? 'mid' : 'short') + '" id="page">' +
       '<span class="ribbon" aria-hidden="true"><i></i><b></b></span>' +
       '<span class="lamp" aria-hidden="true"></span>' +
@@ -273,6 +278,16 @@ window.App = window.App || {};
         A.viewReader(n, readerState.a || 0);
       });
     });
+    main.querySelectorAll('[data-hifz]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        Q.setSetting('hifz', !Q.state.settings.hifz);
+        hifzOn = !!Q.state.settings.hifz;
+        pageEl.classList.toggle('hifz', hifzOn);
+        b.setAttribute('aria-pressed', String(hifzOn));
+        $$('.ayah.is-open', pageEl).forEach(function (a) { a.classList.remove('is-open'); });
+        Q.toast(hifzOn ? 'وضع الحفظ: النص مغطى، دوس على الآية تكشفها' : 'رجعت القراءة العادية');
+      });
+    });
     main.querySelectorAll('[data-tjlegend]').forEach(function (b) {
       b.addEventListener('click', function () { openTajweedLegend(); });
     });
@@ -289,6 +304,21 @@ window.App = window.App || {};
       bindMarks();
       observe(n, meta.verses);
       if (readerState.a) scrollToAyah(readerState.a, false);
+    });
+
+    // memorisation: a tap uncovers one ayah, and only that one, so the rest
+    // of the page keeps testing the memory
+    pageEl.addEventListener('click', function (e) {
+      if (!Q.state.settings.hifz) return;
+      if (e.target.closest('.amark')) return;
+      var ay = e.target.closest('.ayah');
+      if (!ay || !pageEl.contains(ay)) return;
+      ay.classList.toggle('is-open');
+    });
+    pageEl.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-ward-share]') || !ward) return;
+      var f = wardStartAt || 1, t = Math.max(f, wardCut);
+      openShareSheet(n, f, t);
     });
 
     var jump = document.getElementById('jump');
@@ -706,10 +736,12 @@ window.App = window.App || {};
 
   /* ---------------- share sheet ---------------- */
 
-  function openShareSheet(s, a) {
+  function openShareSheet(s, a, to) {
     var opt = Q.J.read('q.share', { ratio: '1:1', theme: 'ivory', tafsir: false });
+    var isRange = to && to > a;
     var sheet = Q.openSheet(
-      '<div class="sheet__head"><h2>مشاركة سورة ' + esc(Q.surahName(s)) + ' · ' + ar(a) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
+      '<div class="sheet__head"><h2>مشاركة سورة ' + esc(Q.surahName(s)) + ' · ' +
+      (isRange ? 'الآيات ' + ar(a) + '–' + ar(to) : ar(a)) + '</h2><span class="card__fl">' + (A.FLOURISH || '') + '</span>' +
       '<button class="iconbtn iconbtn--dark" type="button" data-close aria-label="إغلاق">' + Q.icons.close + '</button></div>' +
       '<div class="share-preview" data-share-big role="button" tabindex="0" aria-label="كبّر الكارت">' +
       '<canvas id="shareCanvas" width="1440" height="1440"></canvas>' +
@@ -731,7 +763,7 @@ window.App = window.App || {};
       Q.J.write('q.share', opt);
       $$('#ratioSeg button', sheet).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ratio === opt.ratio)); });
       $$('#themeSeg button', sheet).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeCard === opt.theme)); });
-      Q.renderShare(canvas, { s: s, a: a, ratio: opt.ratio, theme: opt.theme, tafsir: opt.tafsir });
+      Q.renderShare(canvas, { s: s, a: a, from: a, to: to || a, ratio: opt.ratio, theme: opt.theme, tafsir: opt.tafsir });
     }
     paint();
 
@@ -756,7 +788,7 @@ window.App = window.App || {};
         Q.toast('تم حفظ الصورة');
       }, 'image/png');
     });
-    function fileName() { return 'ayah-' + s + '-' + a + '-' + opt.ratio.replace(':', 'x') + '.png'; }
+    function fileName() { return 'ayah-' + s + '-' + a + (to && to > a ? '-' + to : '') + '-' + opt.ratio.replace(':', 'x') + '.png'; }
     function saveBlob(blob) {
       var url = URL.createObjectURL(blob);
       var link = document.createElement('a');
