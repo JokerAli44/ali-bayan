@@ -314,6 +314,9 @@ window.App = window.App || {};
       var ay = e.target.closest('.ayah');
       if (!ay || !pageEl.contains(ay)) return;
       ay.classList.toggle('is-open');
+      // the tafsir is the answer key: it uncovers with its ayah, not before it
+      var grp = ay.closest('.tgroup');
+      if (grp) grp.classList.toggle('is-open', !!grp.querySelector('.ayah.is-open'));
     });
     pageEl.addEventListener('click', function (e) {
       if (!e.target.closest('[data-ward-share]') || !ward) return;

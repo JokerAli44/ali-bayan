@@ -3639,3 +3639,10 @@ img, svg, canvas, video, table { max-width: 100%; }
 .mpage.is-tight .mpage__orn svg { max-width: 140px; }
 .mpage.is-tight .mpage__bism { margin-bottom: 2px; font-size: calc(var(--q-size) * var(--q-scale) * .68); }
 .mpage.is-tight .mpage__cont { margin: 5px 0 3px; }
+
+/* in memorisation the tafsir is the answer key: it stays covered until the
+   ayah it explains is uncovered */
+.hifz .tgroup:not(.is-open) .tnote {
+  max-height: 2.4em; overflow: hidden;
+}
+.hifz .tgroup:not(.is-open) .tnote__body { visibility: hidden; }
