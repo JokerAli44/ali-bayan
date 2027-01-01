@@ -68,6 +68,7 @@ window.Q = (function () {
       mode: store('q.mode', 'mushaf'),
       tafsir: store('q.tafsir', 'muyassar'),
       reciter: store('q.reciter', 'shuraim'),
+      help: store('q.help', '1'),
       style: store('q.style', 'uthmani'),
       tajweed: (store('q.tajweed', '0') === '1' || store('q.tajweed', 'false') === 'true' ? true : (store('q.tajweed', '0') === 'true'))
     },
@@ -504,6 +505,44 @@ window.Q = (function () {
       if (audio.onChange) audio.onChange(audio.cur, audio.playing);
     }
   };
+  /* ---------------- the help mode ----------------
+     On by default. While it is on, tapping a control explains it in place;
+     turning it off in Settings stops every explanation, and turning it back
+     on re-arms them, including the first-run tours. */
+  var HELP = [
+    { sel: '.tools .seg', text: 'أوضاع الصفحة: «المصحف» للقراءة وحدها، و«مع التفسير» يجيب التفسير جنب الآية.', block: false },
+    { sel: '[data-bar-act="play-surah"]', text: 'زر التلاوة: يقرأ من الآية اللي أنت عندها، ويعلّمها، ويكمّل لوحده.', block: false },
+    { sel: '[data-tajweed]', text: 'التجويد: يلوّن أحكام التجويد في النص من مصدر مجوّد.', block: false },
+    { sel: '.tools__size', text: 'حجم خط المصحف: A+ يكبير و A− يصغّر، والمقاس بيتحفظ لك.', block: false },
+    { sel: '.tools__style', text: 'الرسم: تختار بين الرسم العثماني وغيره من الرسوم المتاحة.', block: false },
+    { sel: '.tabs a', text: 'الشريط ده للتنقل بين الرئيسية والمصحف والمحفوظات والإعدادات.', block: true },
+    { sel: '.bar__back, .bar__go', text: 'السهم ده يرجّعك للشاشة اللي قبلها.', block: true },
+    { sel: '.themepick__b', text: 'المظهر: نهاري، ورقي دافئ، ليلي، وتباين عالٍ. الاختيار بيتحفظ.', block: false },
+    { sel: '.seg button', text: 'هنا تختار كثافة الزخرفة: بسيط أو غني.', block: false },
+    { sel: '.set-row .switch', text: 'المفتاح ده: شغال = ختم نحاسي بكلمة «مفعّل»، مقفول = إطار فاضي بكلمة «مغلق».', block: false },
+    { sel: '.stepper', text: 'حجم الخط: تصغير وتكبير، والمقاس بيتحفظ.', block: false },
+    { sel: '[data-open-settings], .iconbtn[data-act="settings"]', text: 'الإعدادات: الخط والوضع والتفسير والقارئ.', block: false }
+  ];
+  function helpOn() { return String(state.settings.help) !== '0'; }
+  function findHelp(el) {
+    for (var i = 0; i < HELP.length; i++) {
+      var t = el.closest ? el.closest(HELP[i].sel) : null;
+      if (t) return { el: t, text: HELP[i].text, block: HELP[i].block };
+    }
+    return null;
+  }
+  function setHelp(on) {
+    setSetting('help', on ? '1' : '0');
+    if (on) {
+      // turning it back on re-arms the first-run tours
+      try {
+        Object.keys(localStorage).forEach(function (k) {
+          if (k.indexOf('q.tour.') === 0) localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    }
+  }
+
   function reciterLabel() {
     return reciterDef(state.settings.reciter).label;
   }
@@ -1060,6 +1099,7 @@ window.Q = (function () {
     icons: I, toast: toast, openSheet: openSheet, closeSheet: closeSheet, binDrop: binDrop,
     audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
     observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
+    helpOn: helpOn, findHelp: findHelp, setHelp: setHelp,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,
     STYLES: STYLES, styleInfo: styleInfo, getEdition: getEdition, getTajweed: getTajweed,

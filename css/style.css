@@ -3243,3 +3243,27 @@ img, svg, canvas, video, table { max-width: 100%; }
 .demo__tap[style*="--tx"] { left: var(--tx); }
 .m-size { width: 100%; justify-content: center; }
 .m-page { height: 52px; }
+
+/* --- 11. the help note: a small ruled card beside the control ---------- */
+.tip {
+  position: fixed; z-index: 140; max-width: 292px; min-width: 208px;
+  background: var(--surface); border: 1px solid var(--brass-400);
+  box-shadow: var(--sh-2); border-radius: 3px; padding: 11px 12px 10px 14px;
+  opacity: 0; transform: translateY(-4px);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+  display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 6px 8px; align-items: start;
+}
+.tip.is-in { opacity: 1; transform: none; }
+.tip::before {
+  content: ''; position: absolute; inset: 3px; pointer-events: none;
+  border: 1px solid var(--line-strong); opacity: .45; border-radius: 2px;
+}
+.tip__bead { position: absolute; top: -4px; inset-inline-start: 16px; width: 7px; height: 7px; background: var(--brass); transform: rotate(45deg); }
+.tip__t { grid-column: 1; font-family: var(--f-body); font-size: .86rem; line-height: 1.7; margin: 0; color: var(--text); }
+.tip__x {
+  grid-column: 2; width: 24px; height: 24px; display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--text-soft); cursor: pointer; border-radius: 2px;
+}
+.tip__x svg { width: 14px; height: 14px; }
+.tip__x:hover { color: var(--brass); background: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }

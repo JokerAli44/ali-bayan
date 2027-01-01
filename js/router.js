@@ -105,6 +105,10 @@
 
   A.route = function () {
     var r = parse();
+    // a sheet or a help note never survives a page change
+    var staleTip = document.querySelector('.tip');
+    if (staleTip) staleTip.remove();
+    if (Q.closeSheet) Q.closeSheet();
     var main = document.getElementById('main');
     main.classList.remove('page-in', 'no-top');
     void main.offsetWidth;

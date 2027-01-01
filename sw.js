@@ -1,6 +1,6 @@
 /* service worker — the shell and the Quran data work offline; the app itself
    always tries the network first so a fix reaches the phone on the next visit */
-const CACHE = 'quran-v44';
+const CACHE = 'quran-v45';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',

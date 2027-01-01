@@ -49,14 +49,57 @@ window.App = window.App || {};
       '<a class="btn" href="#/">الرئيسية</a></div></div>';
   };
 
+  /* ---------------- the help note ----------------
+     While help mode is on, tapping a control raises a short note beside it
+     that says what the control does. The note never blocks the page: it
+     fades away by itself, or on «تمام». */
+  var tipTimer = null;
+  A.tip = function (el, text) {
+    var old = document.querySelector('.tip');
+    if (old) old.remove();
+    clearTimeout(tipTimer);
+    if (!el || !text) return;
+    var tip = document.createElement('div');
+    tip.className = 'tip';
+    tip.setAttribute('role', 'status');
+    tip.innerHTML = '<i class="tip__bead"></i><p class="tip__t">' + esc(text) + '</p>' +
+      '<button class="tip__x" type="button" aria-label="تمام">' + Q.icons.close + '</button>';
+    document.body.appendChild(tip);
+    var r = el.getBoundingClientRect();
+    var h = tip.offsetHeight || 96;
+    var top = r.bottom + 10;
+    if (top + h > window.innerHeight - 80) top = Math.max(12, r.top - h - 10);
+    tip.style.top = Math.round(top) + 'px';
+    tip.style.insetInlineStart = Math.round(Math.max(10, Math.min(window.innerWidth - 310, r.left))) + 'px';
+    requestAnimationFrame(function () { tip.classList.add('is-in'); });
+    tip.addEventListener('click', function (e) {
+      if (e.target.closest('.tip__x') || e.target === tip) { tip.remove(); clearTimeout(tipTimer); }
+    });
+    tipTimer = setTimeout(function () { if (tip.parentNode) tip.remove(); }, 6500);
+  };
+
+  A.helpTap = function (e) {
+    if (!Q.helpOn || !Q.helpOn()) return;
+    if (e.target.closest('.tip') || e.target.closest('.tour')) return;
+    if (document.querySelector('.tour')) return; // the first-run tour is already explaining
+    var hit = Q.findHelp(e.target);
+    if (!hit) return;
+    if (hit.block) e.preventDefault();
+    e.stopPropagation();
+    A.tip(hit.el, hit.text);
+  };
+
   /* ---------------- first-run guidance ----------------
      The app explains its own controls in place, once, the way a printed
      manual would: a small ruled note under the button it is talking about,
      the button itself outlined in brass, and nothing else dimmed. */
   A.tour = function (key, steps) {
+    if (Q.helpOn && !Q.helpOn()) return false;
     try { if (localStorage.getItem('q.tour.' + key) === '1') return false; } catch (e) { return false; }
     if (!steps || !steps.length) return false;
     var i = 0;
+    var oldTip = document.querySelector('.tip');
+    if (oldTip) oldTip.remove();
     var root = document.createElement('div');
     root.className = 'tour';
     root.setAttribute('role', 'dialog');
@@ -89,13 +132,15 @@ window.App = window.App || {};
         '<p class="tour__t">' + st.text + '</p>' +
         '<div class="tour__row"><button class="btn btn--sm btn--primary" type="button" data-tour="next">' +
         (i === steps.length - 1 ? 'تمام' : 'التالي') + '</button>' +
-        '<button class="btn btn--sm btn--ghost" type="button" data-tour="skip">تخطّي الشرح</button></div>' +
+        '<button class="btn btn--sm btn--ghost" type="button" data-tour="skip">تخطّي الشرح</button>' +
+        '<button class="btn btn--sm btn--ghost" type="button" data-tour="off">متظهرش تاني</button></div>' +
         '</div>';
     }
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-tour]');
       if (!b) return;
       if (b.dataset.tour === 'skip') { finish(); return; }
+      if (b.dataset.tour === 'off') { Q.setHelp(false); finish(); Q.toast('اتقفل الشرح. تقدر ترجّعه من الإعدادات.'); return; }
       if (i === steps.length - 1) { finish(); return; }
       i++;
       paint();
@@ -588,6 +633,9 @@ window.App = window.App || {};
       (meta.tafsirSources || []).map(function (t) {
         return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
       }).join('') + '</select></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>شرح الأزرار</b><small>يشرح كل زر لما تدوس عليه، ويتشغّل مع أول فتحة</small></div>' +
+      '<span class="set-state" data-on="' + (Q.helpOn() ? '1' : '0') + '">' + (Q.helpOn() ? 'مفعّل' : 'مغلق') + '</span>' +
+      '<button class="switch" type="button" role="switch" data-toggle-help aria-checked="' + Q.helpOn() + '" aria-label="شرح الأزرار"><span class="switch__tick" aria-hidden="true"></span></button></div>' +
       '<div class="set-row"><div class="set-row__t"><b>دليل الاستخدام</b><small>كل زر ووظيفته، مشروح بالحركة</small></div>' +
       '<a class="btn btn--sm" href="#/guide">افتح الدليل</a></div>' +
       '<div class="set-row"><div class="set-row__t"><b>القارئ</b><small>للتلاوة الصوتية</small></div>' +
@@ -656,6 +704,18 @@ window.App = window.App || {};
         if (A.refreshReader) A.refreshReader();
       });
     });
+    $$('[data-toggle-help]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = !Q.helpOn();
+        Q.setHelp(on);
+        setSwitchState(b, on);
+        Q.toast(on ? 'الشرح اتشغّل تاني' : 'الشرح اتقفل');
+      });
+    });
+    if (!document.body.dataset.helpBound) {
+      document.body.dataset.helpBound = '1';
+      document.addEventListener('click', A.helpTap, true);
+    }
     $$('[data-toggle-tajweed]', root).forEach(function (b) {
       b.addEventListener('click', function () {
         var on = !Q.state.settings.tajweed;
