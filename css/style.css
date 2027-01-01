@@ -2765,3 +2765,213 @@ input[type="search"]:focus { box-shadow: inset 0 -1px 0 var(--brass-400); }
 }
 [data-theme="night"] .toast span { background: var(--surface-2); }
 body.is-binning .toast span { transform: translateY(-62px); }
+
+/* ============================================================
+   phase 8 — a layout that cannot outgrow the phone, switches
+   whose state is never in doubt, and a front door for the home
+   ============================================================ */
+
+/* --- 1. layout immunity ------------------------------------------------
+   Every flex and grid child that carries text may shrink. Nothing in the
+   page is allowed a width that the phone cannot hold, so no surface can
+   push the document wider than the viewport at any text size. */
+html, body { max-width: 100%; }
+main, .hero, .hero__in, .bar, .bar__in, .tabs, .sheet__in, .player__in,
+.wrap, .card, .card__rows, .card__head, .set-col, .cont, .sect, .tiles,
+.stats, .daily, .list, .field, .row, .set-row, .set-row__t { min-width: 0; }
+img, svg, canvas, video, table { max-width: 100%; }
+.themepick__b { grid-template-columns: 32px minmax(0, 1fr) 12px; }
+.themepick__b b, .themepick__b small, .row__t, .tile span, .card__title,
+.sect__head h2, .set-state, .cont__name, .cont__meta { min-width: 0; overflow-wrap: break-word; }
+.seg, .seg--wide, .stepper, .field, .switch, .themepick { max-width: 100%; }
+.set-row { flex-wrap: wrap; row-gap: 6px; }
+.set-row__t { flex: 1 1 9rem; }
+.set-row select { max-width: 100%; min-width: 0; }
+.bar__title, .bar__sub { min-width: 0; }
+.hero__row .btn { flex: 1 1 auto; }
+
+/* --- 2. switches: the state is legible in every theme ------------------
+   off  · paper track, knob at the start, the word «مغلق»
+   on   · brass track, knob at the end carrying an engraved check, «مفعّل» */
+.set-state {
+  flex: none; font-family: var(--f-ui); font-size: .64rem; letter-spacing: .08em;
+  color: var(--text-soft); transition: color var(--dur) var(--ease);
+}
+.set-state[data-on="1"] { color: var(--brass); }
+.switch {
+  --sw-track-off: var(--surface-2);
+  --sw-track-on: var(--brass-500);
+  --sw-knob-on: var(--on-accent);
+  --sw-ink: var(--em-900);
+  appearance: none; position: relative; flex: none; cursor: pointer;
+  width: 52px; height: 30px; padding: 0; border-radius: 999px;
+  background: var(--sw-track-off);
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 1px 2px rgba(20, 16, 8, .10);
+  transition: background 260ms var(--ease), border-color 260ms var(--ease),
+              box-shadow 260ms var(--ease);
+}
+.switch::before {
+  content: ''; position: absolute; inset: -9px -8px; border-radius: 999px; background: none;
+}
+.switch::after {
+  content: ''; position: absolute; top: 50%; right: 3px; margin-top: -11px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  box-shadow: 0 1px 2px rgba(20, 16, 8, .22);
+  transition: transform 300ms cubic-bezier(.2, .85, .3, 1),
+              background 240ms var(--ease), border-color 240ms var(--ease);
+}
+.switch__tick {
+  position: absolute; top: 50%; right: 3px; margin-top: -11px;
+  width: 22px; height: 22px; border-radius: 50%; z-index: 1;
+  display: grid; place-items: center; pointer-events: none;
+  transform: translateX(0);
+  transition: transform 300ms cubic-bezier(.2, .85, .3, 1);
+}
+.switch__tick::after {
+  content: ''; width: 9px; height: 5px; margin-top: -2px;
+  border-inline-start: 0; border-inline-end: 1.45px solid var(--sw-ink);
+  border-bottom: 1.45px solid var(--sw-ink);
+  transform: rotate(-45deg) scale(.5); opacity: 0;
+  transition: opacity 160ms var(--ease), transform 220ms var(--ease);
+}
+.switch[aria-checked="true"] {
+  background: var(--sw-track-on);
+  border-color: var(--brass-600);
+  box-shadow: inset 0 1px 2px rgba(20, 16, 8, .18), 0 0 0 3px rgba(197, 164, 92, .14);
+}
+.switch[aria-checked="true"]::after { transform: translateX(-22px); background: var(--sw-knob-on); border-color: var(--brass-600); }
+.switch[aria-checked="true"] .switch__tick { transform: translateX(-22px); }
+.switch[aria-checked="true"] .switch__tick::after { opacity: 1; transform: rotate(-45deg) scale(1); }
+.switch:active::after { box-shadow: 0 0 0 3px rgba(197, 164, 92, .22); }
+[data-mode="dark"] .switch {
+  --sw-track-on: var(--brass-400);
+  --sw-knob-on: var(--on-accent);
+  --sw-ink: var(--brass-300);
+}
+[data-mode="dark"] .switch::after { border-color: #2c3b32; }
+[data-theme="contrast"] .switch { --sw-track-on: #7a5f1e; --sw-knob-on: #ffffff; --sw-ink: #ffffff; }
+[data-theme="contrast"] .switch[aria-checked="true"] { box-shadow: inset 0 1px 2px rgba(20,16,8,.2), 0 0 0 2px #14110a; }
+
+/* --- 3. the chosen theme reads as a stamped row, not a guess ---------- */
+.themepick__b[aria-checked="true"] { background: var(--mark); }
+.themepick__b[aria-checked="true"]::after {
+  width: 8px; height: 8px; background: var(--brass);
+  box-shadow: 0 0 0 3px rgba(197, 164, 92, .22);
+}
+.themepick__b[aria-checked="true"] .themepick__sw { box-shadow: inset 0 0 0 1px var(--brass); }
+.themepick__b:active { background: var(--mark); }
+
+/* --- 4. the front door: a ruled register of numbers, then the daily ayah --- */
+.stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: var(--sp-4) 0 0;
+  border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong);
+  background: linear-gradient(to bottom, transparent, rgba(197, 164, 92, .05));
+}
+.stats__c { position: relative; display: grid; gap: 1px; justify-items: center; padding: 13px 4px 11px; color: var(--text); }
+.stats__c + .stats__c::before {
+  content: ''; position: absolute; inset-block: 22%; inset-inline-start: 0;
+  width: 1px; background: var(--line);
+}
+.stats__n { font-family: var(--f-title); font-size: 1.42rem; line-height: 1.15; color: var(--brass-700); }
+[data-mode="dark"] .stats__n { color: var(--brass-300); }
+.stats__l { font-family: var(--f-ui); font-size: .62rem; letter-spacing: .12em; color: var(--text-soft); }
+.stats__c:hover .stats__l, .stats__c:focus-visible .stats__l { color: var(--brass); }
+
+.daily {
+  position: relative; margin-top: var(--sp-4); padding: 18px 18px 14px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 3px;
+}
+.daily__head { display: flex; align-items: center; gap: 10px; }
+.daily__kick {
+  font-family: var(--f-ui); font-size: .62rem; letter-spacing: .18em; color: var(--brass);
+  white-space: nowrap;
+}
+.daily__rule { flex: 1; height: 1px; background: var(--line-strong); opacity: .8; }
+.daily__bead { width: 6px; height: 6px; background: var(--brass); transform: rotate(45deg); flex: none; }
+.daily__t {
+  font-family: var(--f-quran); font-size: 1.26rem; line-height: 2.05;
+  margin: 12px 0 10px; text-align: center; color: var(--text);
+}
+.daily__foot { display: flex; align-items: center; gap: 8px; font-family: var(--f-ui); font-size: .68rem; color: var(--text-soft); }
+.daily__go { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--brass); }
+.daily__go svg { width: 13px; height: 13px; }
+
+/* --- 5. buttons: one press language across the app -------------------- */
+.btn { border-radius: var(--r-xs); }
+.btn--primary { background: var(--em-700); border-color: var(--em-700); color: var(--on-accent); }
+.btn--primary:hover { background: var(--em-600); border-color: var(--brass-400); }
+[data-mode="dark"] .btn--primary { background: var(--brass-400); border-color: var(--brass-400); color: #08130f; }
+[data-mode="dark"] .btn--primary:hover { background: var(--brass-300); border-color: var(--brass-300); }
+[data-theme="contrast"] .btn--primary { background: #14110a; border-color: #14110a; color: #ffffff; }
+[data-theme="contrast"] .btn--primary:hover { background: #000; border-color: #000; }
+.btn:focus-visible, .switch:focus-visible, .themepick__b:focus-visible,
+.seg button:focus-visible, .tile:focus-visible { outline: 2px solid var(--brass-500); outline-offset: 2px; }
+
+/* --- 6. motion: paper settling, never a bounce ------------------------ */
+.hero .display .w { display: inline-block; }
+.hero[data-anim="1"] .display .w { animation: wordRise 620ms var(--ease) both; }
+.hero[data-anim="1"] .display .w:nth-child(2) { animation-delay: 70ms; }
+.hero[data-anim="1"] .display .w:nth-child(3) { animation-delay: 140ms; }
+.hero[data-anim="1"] .display .w:nth-child(4) { animation-delay: 210ms; }
+.hero[data-anim="1"] .lede { animation: wordRise 640ms var(--ease) 180ms both; }
+.hero[data-anim="1"] .hero__row { animation: wordRise 640ms var(--ease) 280ms both; }
+@keyframes wordRise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.daily__rule { transform-origin: right center; }
+[data-anim="1"] .daily__rule { animation: ruleIn 720ms var(--ease) both; }
+@keyframes ruleIn { from { transform: scaleX(.2); opacity: .2; } to { transform: scaleX(1); opacity: .8; } }
+@media (prefers-reduced-motion: reduce) {
+  .hero[data-anim="1"] .display .w, .hero[data-anim="1"] .lede,
+  .hero[data-anim="1"] .hero__row, [data-anim="1"] .daily__rule { animation: none !important; }
+}
+
+/* --- 7. the register gets its margins back, and a chosen segment shows ---
+   the theme chips and the stepper used to sit flush against the card edge,
+   which reads as a clipped control; the rows now keep a proper inset */
+.card--flat .card__rows { padding-inline: var(--sp-3); }
+.card--flat .card__rows > .set-col:first-child,
+.card--flat .card__rows > .set-row:first-child { padding-top: 2px; }
+.seg button[aria-checked="true"] {
+  background: var(--surface-2); color: var(--brass-700);
+  box-shadow: inset 0 -2px 0 var(--brass);
+}
+[data-mode="dark"] .seg button[aria-checked="true"] { color: var(--brass-300); }
+[data-theme="contrast"] .seg button[aria-checked="true"] { color: #14110a; background: var(--mark); }
+.seg button[aria-checked="true"]:hover { background: var(--surface-2); }
+
+/* --- 8. switch contrast, measured in every theme -----------------------
+   off is a hollow control drawn with a 3:1 brass edge; on is a filled seal.
+   The word beside it is the third channel, at body-text contrast. */
+.switch {
+  --sw-edge-off: var(--brass-600);
+  --sw-edge-on: var(--em-800);
+  --sw-track-on: var(--em-700);
+  --sw-knob-on: #f8f2e3;
+  --sw-ink: var(--em-900);
+  background: transparent;
+  border: 1px solid var(--sw-edge-off);
+  box-shadow: inset 0 1px 3px rgba(20, 16, 8, .12);
+}
+.switch::after { background: var(--surface); border: 1px solid var(--sw-edge-off); }
+.switch[aria-checked="true"] {
+  background: var(--sw-track-on); border-color: var(--sw-edge-on);
+  box-shadow: inset 0 1px 2px rgba(20, 16, 8, .2);
+}
+.switch[aria-checked="true"]::after { background: var(--sw-knob-on); border-color: var(--sw-edge-on); }
+.set-state[data-on="1"] { color: var(--brass-700); }
+[data-mode="dark"] .switch {
+  --sw-edge-off: #6c7a68; --sw-edge-on: var(--brass-300);
+  --sw-track-on: var(--brass-400); --sw-knob-on: #0b1512; --sw-ink: var(--brass-300);
+}
+[data-mode="dark"] .set-state[data-on="1"] { color: var(--brass-300); }
+[data-theme="contrast"] .switch {
+  --sw-edge-off: #14110a; --sw-edge-on: #14110a;
+  --sw-track-on: #14110a; --sw-knob-on: #ffffff; --sw-ink: #14110a;
+}
+[data-theme="contrast"] .set-state[data-on="1"] { color: #6b5218; }
+.themepick__b[aria-checked="true"] { box-shadow: inset -2px 0 0 0 var(--brass); }

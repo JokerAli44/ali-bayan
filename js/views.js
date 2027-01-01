@@ -6,6 +6,15 @@ window.App = window.App || {};
   'use strict';
   var Q = window.Q, $ = Q.$, $$ = Q.$$, ar = Q.ar, esc = Q.esc;
 
+  // a switch's state is carried three ways: aria-checked for assistive tech,
+  // the brass track and engraved check for the eye, and the word beside it
+  function setSwitchState(b, on) {
+    b.setAttribute('aria-checked', String(on));
+    var row = b.parentElement;
+    var st = row ? row.querySelector('.set-state') : null;
+    if (st) { st.setAttribute('data-on', on ? '1' : '0'); st.textContent = on ? 'مفعّل' : 'مغلق'; }
+  }
+
   A.FLOURISH = '<svg viewBox="0 0 52 14" width="52" height="14" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" aria-hidden="true">' +
     '<path pathLength="100" d="M2 7h12M38 7h12" stroke-opacity=".4"/>' +
     '<path pathLength="100" d="M22 8.6c-3.6 1.8-7.4.4-9-2-1.2-1.9.3-3.9 2.3-3.5 1.6.3 2 1.9 1.2 2.7-.7.7-1.9.3-1.9-.5"/>' +
@@ -54,12 +63,18 @@ window.App = window.App || {};
     var hero = document.getElementById('hero');
     hero.hidden = false;
     document.getElementById('heroIn').innerHTML =
-      '<h1 class="display">القرآن الكريم</h1>' +
+      '<h1 class="display"><span class="w">القرآن</span> <span class="w">الكريم</span></h1>' +
       '<p class="lede" id="heroVerse">…</p>' +
       '<div class="hero__row">' +
       '<a class="btn btn--primary" href="#/s/1">' + Q.icons.book + ' ابدأ القراءة</a>' +
       '<a class="btn" href="#/search">' + Q.icons.search + ' ابحث في القرآن</a>' +
       '</div>';
+    // the hero settles once per visit: words rise, then the verse, then the buttons
+    hero.dataset.anim = '0';
+    void hero.offsetWidth;
+    hero.dataset.anim = '1';
+    clearTimeout(hero._t);
+    hero._t = setTimeout(function () { hero.dataset.anim = '0'; }, 1500);
     // hero line is a verse from the data, never typed by hand
     Q.getSurah(17).then(function (sr) {
       var v = sr.verses[81];
@@ -152,8 +167,24 @@ window.App = window.App || {};
     var notesN = Q.notesCount();
     var s = Q.state.settings;
 
+    // how far into the mushaf he is, counted from the surah table itself
+    var seen = 0;
+    (meta.surahs || []).forEach(function (x) { if (last && x.number < last.s) seen += x.verses; });
+    var khatma = (last && last.s >= 1) ? Math.min(100, Math.round(((seen + last.a) / 6236) * 100)) : 0;
+
+    var statsHtml =
+      '<div class="stats reveal">' +
+      '<a class="stats__c" href="#/saved"><b class="stats__n" data-count="' + Q.state.bookmarks.length + '">' + ar(0) + '</b>' +
+      '<span class="stats__l">آية محفوظة</span></a>' +
+      '<a class="stats__c" href="#/saved?tab=notes"><b class="stats__n" data-count="' + notesN + '">' + ar(0) + '</b>' +
+      '<span class="stats__l">ملاحظة تدبّر</span></a>' +
+      '<a class="stats__c" href="' + (last ? '#/s/' + last.s + '/' + last.a : '#/s/1') + '">' +
+      '<b class="stats__n">' + ar(khatma) + '٪</b><span class="stats__l">من الختمة</span></a>' +
+      '</div>';
+
     main.innerHTML =
       contHtml +
+      statsHtml +
       '<div class="tiles reveal">' +
       '<a class="tile" href="#/index">' + Q.icons.fihrist + '<span>فهرس السور<small>سور وأجزاء</small></span></a>' +
       '<a class="tile" href="#/saved">' + Q.icons.bookmark + '<span>المحفوظات' +
@@ -164,10 +195,13 @@ window.App = window.App || {};
         (notesN
           ? '<small class="tile__stat"><b data-count="' + notesN + '">' + ar(0) + '</b> ملاحظة</small><i class="tile__rule"></i>'
           : '<small>مفيش ملاحظات</small>') + '</span></a>' +
-      '<button class="tile" type="button" data-open-settings>' + Q.icons.gear + '<span>الإعدادات<small>الخط والوضع والتفسير</small></span></button>' +
+      '<a class="tile" href="#/settings">' + Q.icons.gear + '<span>الإعدادات<small>الخط والوضع والتفسير</small></span></a>' +
       '</div>' +
-      '<section class="sect reveal"><div class="sect__head"><h2>المحفوظات</h2>' +
-      '<a class="more" href="#/saved">الكل ' + Q.icons.chevronL + '</a></div>' + bmHtml + '</section>' +
+      '<div id="dailySlot"></div>' +
+      (Q.state.bookmarks.length
+        ? '<section class="sect reveal"><div class="sect__head"><h2>آخر ما حفظت</h2>' +
+          '<a class="more" href="#/saved">الكل ' + Q.icons.chevronL + '</a></div>' + bmHtml + '</section>'
+        : '') +
       '<section class="sect reveal"><div class="sect__head"><h2>فهرس المصحف</h2>' +
       '<a class="more" href="#/index">كل السور ' + Q.icons.chevronL + '</a></div>' +
       '<form class="field" id="homeSearch" role="search">' + Q.icons.search +
@@ -186,40 +220,33 @@ window.App = window.App || {};
           '<span class="row__t">' + esc(sm2.name) + '</span>' +
           '<span class="row__s">' + esc(sm2.place) + ' · ' + ar(sm2.verses) + ' آية</span></a></li>';
       }).join('') + '</ul></section>' +
-      '<section class="sect reveal"><div class="sect__head"><h2>الإعدادات السريعة</h2>' +
-      '<button class="more" type="button" data-open-settings>الكل ' + Q.icons.chevronL + '</button></div>' +
-      '<div class="card card--group">' +
-      '<div class="card__head"><h3 class="card__title">الإعدادات السريعة</h3>' +
-      '<span class="card__fl">' + A.FLOURISH + '</span></div>' +
-      '<div class="card__rows"><div class="set-col"><div class="set-col__t"><b>المظهر</b><small>ورق وألوان القراءة</small></div>' +
-      '<div class="themepick" role="radiogroup" aria-label="المظهر">' +
-      Q.THEMES.map(function (t) {
-        return '<button class="themepick__b" type="button" role="radio" data-set-theme="' + t.id + '"' +
-          ' aria-checked="' + (s.theme === t.id) + '" data-sw="' + t.id + '">' +
-          '<span class="themepick__sw"></span><b>' + esc(t.label) + '</b><small>' + esc(t.note) + '</small></button>';
-      }).join('') + '</div></div>' +
-      '<div class="set-col"><div class="set-col__t"><b>زخرفة الصفحة</b><small>كم زخرفة تحب حول النص</small></div>' +
-      '<div class="seg seg--wide" role="radiogroup" aria-label="زخرفة الصفحة">' +
-      Q.ORNAMENTS.map(function (o) {
-        return '<button type="button" data-set-orn="' + o.id + '" role="radio" aria-checked="' + (s.ornament === o.id) + '">' + esc(o.label) + '</button>';
-      }).join('') + '</div></div>' +
-      '<div class="set-row"><div class="set-row__t"><b>إطار الصفحة</b><small>إطار المصحف حول صفحة القراءة</small></div>' +
-      '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"></button></div>' +
-
-      '<div class="set-row"><div class="set-row__t"><b>حجم الخط</b><small>نص المصحف</small></div>' +
-      '<div class="stepper" dir="ltr"><button type="button" data-size="-1" aria-label="تصغير">A−</button>' +
-      '<span>' + ar(Math.round(s.size * 100)) + '٪</span>' +
-      '<button type="button" data-size="1" aria-label="تكبير">A+</button></div></div>' +
-      '<div class="set-row"><div class="set-row__t"><b>مصدر التفسير</b><small>' + (s.tafsir === 'saadi' ? 'تفسير السعدي' : 'تفسير الميسر') + '</small></div>' +
-      '<select data-tafsir aria-label="مصدر التفسير">' +
-      (meta.tafsirSources || []).map(function (t) {
-        return '<option value="' + t.id + '"' + (s.tafsir === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
-      }).join('') + '</select></div>' +
-      '</div></div></section>' +
       A.footer();
 
     A.bindCommon(main);
     fillBookmarkText(main, bm);
+
+    // آية اليوم: a fixed rotation over the mushaf, read from the surah file.
+    // If the file cannot be read the card simply does not appear; the text is never invented.
+    (function dailyAyah() {
+      var picks = [[2, 255], [18, 10], [94, 5], [55, 13], [39, 53], [3, 139], [13, 28], [65, 3],
+                   [24, 35], [51, 56], [21, 87], [40, 60], [16, 97], [29, 69], [57, 4], [68, 4],
+                   [7, 56], [47, 7], [59, 22], [49, 13]];
+      var now = new Date();
+      var doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+      var pick = picks[doy % picks.length];
+      Q.getSurah(pick[0]).then(function (sr) {
+        var v = sr && sr.verses ? sr.verses[pick[1] - 1] : null;
+        var slot = document.getElementById('dailySlot');
+        if (!v || !slot) return;
+        slot.innerHTML = '<section class="daily reveal in">' +
+          '<div class="daily__head"><span class="daily__kick">آية اليوم</span>' +
+          '<i class="daily__rule"></i><i class="daily__bead"></i></div>' +
+          '<p class="daily__t">' + esc(v.text) + '</p>' +
+          '<div class="daily__foot"><span>سورة ' + esc(Q.surahName(pick[0])) + ' · الآية ' + ar(pick[1]) + '</span>' +
+          '<a class="daily__go" href="#/s/' + pick[0] + '/' + pick[1] + '">اقرأ في سياقها ' + Q.icons.chevron + '</a></div>' +
+          '</section>';
+      }).catch(function () {});
+    })();
     var hs = document.getElementById('homeSearch');
     if (hs) hs.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -395,7 +422,8 @@ window.App = window.App || {};
         return '<button type="button" data-set-orn="' + o.id + '" role="radio" aria-checked="' + (s.ornament === o.id) + '">' + esc(o.label) + '</button>';
       }).join('') + '</div></div>' +
       '<div class="set-row"><div class="set-row__t"><b>إطار الصفحة</b><small>إطار المصحف حول صفحة القراءة</small></div>' +
-      '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"></button></div>' +
+      '<span class="set-state" data-on="' + (String(s.frame) !== '0' ? '1' : '0') + '">' + (String(s.frame) !== '0' ? 'مفعّل' : 'مغلق') + '</span>' +
+      '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"><span class="switch__tick" aria-hidden="true"></span></button></div>' +
 
       '<div class="set-row"><div class="set-row__t"><b>حجم خط المصحف</b><small>بين ٨٥٪ و١٥٠٪</small></div>' +
       '<div class="stepper" dir="ltr"><button type="button" data-size="-1" aria-label="تصغير">A−</button>' +
@@ -407,7 +435,8 @@ window.App = window.App || {};
         return '<option value="' + st.id + '"' + (s.style === st.id ? ' selected' : '') + '>' + esc(st.label) + '</option>';
       }).join('') + '</select></div>' +
       '<div class="set-row"><div class="set-row__t"><b>تلوين التجويد</b><small>أحكام ملوّنة من مصدر مجوّد</small></div>' +
-      '<button class="switch" type="button" role="switch" data-toggle-tajweed aria-checked="' + (s.tajweed ? 'true' : 'false') + '" aria-label="تلوين التجويد"></button></div>' +
+      '<span class="set-state" data-on="' + (s.tajweed ? '1' : '0') + '">' + (s.tajweed ? 'مفعّل' : 'مغلق') + '</span>' +
+      '<button class="switch" type="button" role="switch" data-toggle-tajweed aria-checked="' + (s.tajweed ? 'true' : 'false') + '" aria-label="تلوين التجويد"><span class="switch__tick" aria-hidden="true"></span></button></div>' +
       '<div class="set-row"><div class="set-row__t"><b>مصدر التفسير</b><small>يظهر جنب الآيات في وضع التفسير</small></div>' +
       '<select data-tafsir aria-label="مصدر التفسير">' +
       (meta.tafsirSources || []).map(function (t) {
@@ -444,7 +473,7 @@ window.App = window.App || {};
         var on = String(Q.state.settings.frame) !== '0';
         Q.setFrame(!on);
         $$('[data-set-frame]', document).forEach(function (x) {
-          x.setAttribute('aria-checked', String(!on));
+          setSwitchState(x, !on);
         });
       });
     });
@@ -483,7 +512,7 @@ window.App = window.App || {};
       b.addEventListener('click', function () {
         var on = !Q.state.settings.tajweed;
         Q.setSetting('tajweed', on);
-        b.setAttribute('aria-checked', String(on));
+        setSwitchState(b, on);
         Q.toast(on ? 'تم تشغيل تلوين التجويد' : 'تم إيقاف تلوين التجويد');
         if (A.refreshReader) A.refreshReader();
       });
