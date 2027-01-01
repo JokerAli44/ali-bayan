@@ -67,11 +67,56 @@ window.App = window.App || {};
       '<button class="tip__x" type="button" aria-label="تمام">' + Q.icons.close + '</button>';
     document.body.appendChild(tip);
     var r = el.getBoundingClientRect();
+    var w = tip.offsetWidth || 292;
     var h = tip.offsetHeight || 96;
-    var top = r.bottom + 10;
-    if (top + h > window.innerHeight - 80) top = Math.max(12, r.top - h - 10);
-    tip.style.top = Math.round(top) + 'px';
-    tip.style.insetInlineStart = Math.round(Math.max(10, Math.min(window.innerWidth - 310, r.left))) + 'px';
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var tabsEl = document.querySelector('.tabbar');
+    var tabsH = tabsEl ? tabsEl.getBoundingClientRect().height : 0;
+    var safeTop = 12, safeBottom = vh - Math.max(tabsH, 12) - 12, pad = 10;
+    var startX = Math.round(Math.max(10, Math.min(vw - w - 10, r.left)));
+    // the note must never sit on a control: it tries under the control, then
+    // above it, then docked at the foot or the head of the screen, and takes
+    // the first place where it covers nothing else that can be tapped
+    var others = Array.prototype.filter.call(
+      document.querySelectorAll('a, button, input, select, textarea, [role="button"], .kh-opt'),
+      function (n) { return n !== el && !el.contains(n) && !tip.contains(n) && n.offsetParent !== null; }
+    ).map(function (n) { return n.getBoundingClientRect(); });
+    function covered(top) {
+      var area = 0, a = { left: startX, right: startX + w, top: top, bottom: top + h };
+      if (top < safeTop || top + h > safeBottom) area += 1e6;
+      for (var i = 0; i < others.length; i++) {
+        var o = others[i];
+        var ox = Math.min(a.right, o.right) - Math.max(a.left, o.left);
+        var oy = Math.min(a.bottom, o.bottom) - Math.max(a.top, o.top);
+        if (ox > 0 && oy > 0) area += ox * oy;
+      }
+      return area;
+    }
+    var spots = [r.bottom + pad, r.top - h - pad, safeBottom - h, safeTop];
+    var best = spots[0], bestScore = Infinity;
+    for (var si = 0; si < spots.length; si++) {
+      var sc = covered(spots[si]);
+      if (sc < bestScore) { bestScore = sc; best = spots[si]; }
+      if (sc === 0) break;
+    }
+    if (bestScore === 0 && (best === spots[2] || best === spots[3])) {
+      // docked: the note runs the width of the page, clear of every control
+      tip.classList.add('is-dock');
+      tip.style.insetInlineStart = '12px';
+      tip.style.insetInlineEnd = '12px';
+      h = tip.offsetHeight || h;
+      best = (best === spots[3]) ? safeTop : safeBottom - h;
+    } else {
+      tip.style.insetInlineStart = startX + 'px';
+    }
+    var finalTop = Math.round(Math.max(safeTop, Math.min(safeBottom - h, best)));
+    if (finalTop < r.bottom + 4 && finalTop + h > r.top - 4) {
+      // the clamp pushed it back onto the control: take the other side instead
+      finalTop = (r.bottom + pad + h <= safeBottom) ? Math.round(r.bottom + pad)
+        : Math.round(Math.max(safeTop, Math.min(safeBottom - h, r.top - h - pad)));
+    }
+    tip.style.top = finalTop + 'px';
+    if (finalTop < r.top) tip.classList.add('is-above');   // bead points down at the control
     requestAnimationFrame(function () { tip.classList.add('is-in'); });
     tip.addEventListener('click', function (e) {
       if (e.target.closest('.tip__go')) {
@@ -130,13 +175,6 @@ window.App = window.App || {};
       clearLit();
       var st = steps[i];
       var t = st.sel ? document.querySelector(st.sel) : null;
-      if (t) {
-        t.classList.add('tour-lit');
-        var r = t.getBoundingClientRect();
-        if (r.top < 90 || r.bottom > window.innerHeight - 190) {
-          try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { t.scrollIntoView(); }
-        }
-      }
       root.innerHTML = '<div class="tour__in">' +
         '<div class="tour__head"><span class="tour__k">شرح ' + ar(i + 1) + ' من ' + ar(steps.length) + '</span>' +
         '<i class="tour__rule"></i><i class="tour__bead"></i></div>' +
@@ -146,6 +184,18 @@ window.App = window.App || {};
         '<button class="btn btn--sm btn--ghost" type="button" data-tour="skip">تخطّي الشرح</button>' +
         '<button class="btn btn--sm btn--ghost" type="button" data-tour="off">متظهرش تاني</button></div>' +
         '</div>';
+      // the panel sits at the foot of the page, so the control it is talking
+      // about is moved into the clear space above it, never left underneath
+      if (t) {
+        t.classList.add('tour-lit');
+        var r = t.getBoundingClientRect();
+        var panel = root.querySelector('.tour__in');
+        var limit = panel ? panel.getBoundingClientRect().top - 14 : window.innerHeight - 190;
+        if (r.top < 74 || r.bottom > limit) {
+          var want = Math.max(0, window.scrollY + r.top - 116);
+          try { window.scrollTo({ top: want, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, want); }
+        }
+      }
     }
     root.addEventListener('click', function (e) {
       var b = e.target.closest('[data-tour]');
