@@ -108,7 +108,7 @@
     // a sheet or a help note never survives a page change
     var staleTip = document.querySelector('.tip');
     if (staleTip) staleTip.remove();
-    if (Q.closeSheet) Q.closeSheet();
+    if (Q.closeSheet) Q.closeSheet(true); // a page change closes it silently, no history games
     var main = document.getElementById('main');
     main.classList.remove('page-in', 'no-top');
     void main.offsetWidth;

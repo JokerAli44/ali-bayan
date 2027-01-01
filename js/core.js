@@ -383,6 +383,30 @@ window.Q = (function () {
     toastTimer = setTimeout(function () { box.classList.remove('is-on'); }, 2200);
   }
 
+  /* ---------------- the phone's back button ----------------
+     Anything that covers the page takes one history entry, so the system back
+     gesture closes it instead of walking the app backwards and leaving the
+     panel open on top of a different screen. Closing from inside the panel
+     gives the entry back, so the stack stays balanced. */
+  var modalStack = [];
+  var popGuard = 0;
+  function modalPush(closeFn) {
+    modalStack.push(closeFn);
+    try { history.pushState({ q: 'surface' + modalStack.length }, ''); } catch (e) {}
+  }
+  function modalRelease(closeFn) {
+    var i = modalStack.indexOf(closeFn);
+    if (i === -1) return;
+    modalStack.splice(i, 1);
+    popGuard++;
+    try { history.back(); } catch (e) { popGuard--; }
+  }
+  window.addEventListener('popstate', function () {
+    if (popGuard > 0) { popGuard--; return; }
+    var fn = modalStack.pop();
+    if (fn) fn(true);
+  });
+
   /* ---------------- sheet ---------------- */
 
   var sheetOpen = false;
@@ -394,6 +418,7 @@ window.Q = (function () {
       '<div class="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="' + esc(opts.label || 'لوحة') + '">' +
       '<div class="sheet__in"><div class="sheet__grab"></div>' + html + '</div></div>';
     sheetOpen = true;
+    modalPush(closeSheet);
     document.body.style.overflow = 'hidden';
     var sheet = $('.sheet', root);
     sheet.addEventListener('click', function (e) {
@@ -404,12 +429,14 @@ window.Q = (function () {
     setTimeout(function () { sheet.focus({ preventScroll: true }); }, 60);
     return sheet;
   }
-  function closeSheet() {
+  function closeSheet(byBack) {
     var root = document.getElementById('sheetRoot');
+    if (!sheetOpen) return;
     root.hidden = true;
     root.innerHTML = '';
     sheetOpen = false;
     document.body.style.overflow = '';
+    if (!byBack) modalRelease(closeSheet);
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && sheetOpen) closeSheet();
@@ -1170,6 +1197,7 @@ window.Q = (function () {
     isSaved: isSaved, toggleSave: toggleSave, noteOf: noteOf, saveNote: saveNote,
     notesCount: notesCount, setLast: setLast,
     icons: I, toast: toast, openSheet: openSheet, closeSheet: closeSheet, binDrop: binDrop,
+    modalPush: modalPush, modalRelease: modalRelease,
     audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
     observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
     helpOn: helpOn, findHelp: findHelp, setHelp: setHelp, pct: pct,

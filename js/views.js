@@ -102,6 +102,7 @@ window.App = window.App || {};
     if (oldTip) oldTip.remove();
     var root = document.createElement('div');
     root.className = 'tour';
+    Q.modalPush(closeTour);
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'شرح الأزرار');
     document.body.appendChild(root);
@@ -110,11 +111,13 @@ window.App = window.App || {};
       var lit = document.querySelectorAll('.tour-lit');
       for (var k = 0; k < lit.length; k++) lit[k].classList.remove('tour-lit');
     }
-    function finish() {
+    function finish(byBack) {
       clearLit();
       root.remove();
       try { localStorage.setItem('q.tour.' + key, '1'); } catch (e) {}
+      if (!byBack && Q.modalRelease) Q.modalRelease(closeTour);
     }
+    function closeTour(byBack) { finish(byBack); }
     function paint() {
       clearLit();
       var st = steps[i];

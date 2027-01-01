@@ -3292,3 +3292,28 @@ img, svg, canvas, video, table { max-width: 100%; }
 }
 .player.is-on .player__rule i { box-shadow: 0 0 6px rgba(220, 197, 150, .45); }
 @media (prefers-reduced-motion: reduce) { .player__rule i { transition: none; } }
+
+/* --- 14. the khatma track is ruled into thirty ajza -------------------
+   the ticks are the mushaf's own divisions, so the progress line says where
+   he is in the whole book, not only how much of the bar is filled */
+.khatma__bar {
+  position: relative; height: 6px; border-radius: 2px;
+  background: var(--surface-2); overflow: hidden;
+}
+.khatma__bar::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background-image: repeating-linear-gradient(to left,
+    rgba(20, 16, 8, .16) 0 1px, transparent 1px calc(100% / 30));
+  opacity: .8;
+}
+[data-mode="dark"] .khatma__bar::before {
+  background-image: repeating-linear-gradient(to left,
+    rgba(236, 229, 211, .18) 0 1px, transparent 1px calc(100% / 30));
+}
+.khatma__bar i { position: relative; z-index: 0; }
+.khatma__bar i::after {
+  content: ''; position: absolute; top: 50%; left: 0; width: 5px; height: 5px;
+  margin-top: -2.5px; margin-left: -1px; background: var(--brass-600);
+  transform: rotate(45deg); box-shadow: 0 0 0 2px var(--surface);
+}
+[data-mode="dark"] .khatma__bar i::after { background: var(--brass-300); }
