@@ -131,6 +131,7 @@
     if (r.parts[0] === 'settings') { settle(A.viewSettings(), key); return; }
     if (r.parts[0] === 'search') { settle(A.viewSearch(r.params.q || ''), key); return; }
     if (r.parts[0] === 'guide') { settle(A.viewGuide(), key); return; }
+    if (r.parts[0] === 'khatma') { settle(A.viewKhatma(), key); return; }
     settle(A.viewHome(), key);
   };
 

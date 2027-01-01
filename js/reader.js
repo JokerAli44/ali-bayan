@@ -589,9 +589,10 @@ window.App = window.App || {};
       '<button class="btn btn--sm" type="button" data-taf-toggle>' + (opt.tafsir ? 'بدون سطر تفسير' : 'مع سطر تفسير') + '</button>' +
       '</div>' +
       '<div class="sheet__foot">' +
-      '<button class="btn btn--primary" type="button" data-dl style="flex:1">' + Q.icons.download + ' حفظ الصورة</button>' +
+      '<button class="btn btn--primary" type="button" data-share style="flex:1">' + Q.icons.share + ' مشاركة الصورة</button>' +
+      '<button class="btn" type="button" data-dl>' + Q.icons.download + ' حفظ</button>' +
       '<button class="btn" type="button" data-copy>' + Q.icons.copy + ' نسخ النص</button></div>' +
-      '<p class="hint">الصورة بتترسم على جهازك، مفيش رفع لأي سيرفر.</p>',
+      '<p class="hint">الصورة بتترسم على جهازك، مفيش رفع لأي سيرفر. ولو حبيت النص، «نسخ النص» جنبها.</p>',
       { label: 'مشاركة' });
 
     var canvas = sheet.querySelector('#shareCanvas');
@@ -620,13 +621,35 @@ window.App = window.App || {};
     sheet.querySelector('[data-dl]').addEventListener('click', function () {
       canvas.toBlob(function (blob) {
         if (!blob) { Q.toast('تعذّر إنشاء الصورة'); return; }
-        var url = URL.createObjectURL(blob);
-        var link = document.createElement('a');
-        link.href = url;
-        link.download = 'ayah-' + s + '-' + a + '-' + opt.ratio.replace(':', 'x') + '.png';
-        document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+        saveBlob(blob);
         Q.toast('تم حفظ الصورة');
+      }, 'image/png');
+    });
+    function fileName() { return 'ayah-' + s + '-' + a + '-' + opt.ratio.replace(':', 'x') + '.png'; }
+    function saveBlob(blob) {
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url; link.download = fileName();
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+    }
+    sheet.querySelector('[data-share]').addEventListener('click', function () {
+      var btn = this;
+      btn.disabled = true;
+      canvas.toBlob(async function (blob) {
+        btn.disabled = false;
+        if (!blob) { Q.toast('تعذّر إنشاء الصورة'); return; }
+        var file = new File([blob], fileName(), { type: 'image/png' });
+        try {
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], text: 'سورة ' + Q.surahName(s) + ' · الآية ' + ar(a) });
+            return;
+          }
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+        saveBlob(blob);
+        Q.toast('المشاركة مش متاحة هنا، اتحفظت الصورة');
       }, 'image/png');
     });
     sheet.querySelector('[data-copy]').addEventListener('click', function () { Q.copyAyah(s, a); });

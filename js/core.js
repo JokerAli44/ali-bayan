@@ -752,6 +752,92 @@ window.Q = (function () {
     ctx.restore();
   }
 
+  /* ---------------- the share card ----------------
+     The card is laid out as real HTML and then rasterised through an SVG
+     foreignObject, so the browser shapes and justifies the Arabic exactly as
+     it does on the page. Drawing ayat into a canvas by hand broke the words
+     apart; this does not. */
+  var shareFontCache = null;
+  async function shareFonts() {
+    if (shareFontCache) return shareFontCache;
+    function b64(url) {
+      return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+        var bytes = new Uint8Array(buf), bin = '';
+        for (var i = 0; i < bytes.length; i += 4096) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+        }
+        return btoa(bin);
+      }).catch(function () { return ''; });
+    }
+    var out = await Promise.all([
+      b64('fonts/amiri-quran-0.woff2'),
+      b64('fonts/plex-400.woff2'),
+      b64('fonts/plex-600.woff2')
+    ]);
+    shareFontCache = out;
+    return out;
+  }
+
+  function shareCss(pal, W, H, ratio) {
+    var pad = ratio === '9:16' ? 76 : 104;
+    return '' +
+      '.sc-card{position:relative;box-sizing:border-box;width:' + W + 'px;height:' + H + 'px;padding:' + pad + 'px;' +
+      'background:' + pal.bg + ';color:' + pal.ink + ';direction:rtl;font-family:"Amiri Quran",serif;overflow:hidden;' +
+      'display:flex;flex-direction:column;align-items:center;}' +
+      '.sc-wash{position:absolute;inset:0;background:radial-gradient(circle at 50% -10%,' + pal.mark + ',transparent 62%);opacity:.55;}' +
+      '.sc-frame{position:absolute;inset:' + (pad - 46) + 'px;border:2px solid ' + pal.brass + ';opacity:.9;}' +
+      '.sc-frame2{position:absolute;inset:' + (pad - 32) + 'px;border:1px solid ' + pal.line + ';opacity:.75;}' +
+      '.sc-corner{position:absolute;width:46px;height:46px;color:' + pal.brass + ';opacity:.85;}' +
+      '.sc-corner--tl{top:' + (pad - 32) + 'px;left:' + (pad - 32) + 'px;}' +
+      '.sc-corner--tr{top:' + (pad - 32) + 'px;right:' + (pad - 32) + 'px;transform:scaleX(-1);}' +
+      '.sc-corner--bl{bottom:' + (pad - 32) + 'px;left:' + (pad - 32) + 'px;transform:scaleY(-1);}' +
+      '.sc-corner--br{bottom:' + (pad - 32) + 'px;right:' + (pad - 32) + 'px;transform:scale(-1,-1);}' +
+      '.sc-top{position:relative;display:flex;align-items:center;gap:18px;width:100%;justify-content:center;}' +
+      '.sc-top i{flex:1;height:1px;background:' + pal.line + ';max-width:180px;}' +
+      '.sc-brand{font-size:' + (ratio === '9:16' ? 30 : 36) + 'px;color:' + pal.brass + ';letter-spacing:.02em;white-space:nowrap;}' +
+      '.sc-bead{width:9px;height:9px;background:' + pal.brass + ';transform:rotate(45deg);margin:' + (ratio === '9:16' ? 16 : 20) + 'px auto 0;}' +
+      '.sc-body{position:relative;flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;padding:' + (ratio === '9:16' ? 40 : 48) + 'px 0;overflow:hidden;}' +
+      '.sc-ayah{margin:0;width:100%;max-width:100%;text-align:center;line-height:2.05;font-family:"Amiri Quran",serif;word-spacing:.04em;overflow-wrap:break-word;}' +
+      '.sc-rose{display:inline-block;width:1.55em;height:1.55em;line-height:1.42em;margin-inline-start:.28em;' +
+      'border:2px solid ' + pal.brass + ';border-radius:50%;font-family:"IBM Plex Sans Arabic",sans-serif;' +
+      'font-size:.4em;color:' + pal.brass + ';text-align:center;vertical-align:.26em;' +
+      'box-shadow:inset 0 0 0 3px ' + pal.bg + ',inset 0 0 0 4px ' + pal.line + ';}' +
+      '.sc-foot{position:relative;width:100%;text-align:center;}' +
+      '.sc-foot i{display:block;height:1px;background:' + pal.line + ';margin-bottom:' + (ratio === '9:16' ? 18 : 22) + 'px;}' +
+      '.sc-ref{font-family:"IBM Plex Sans Arabic",sans-serif;font-size:' + (ratio === '9:16' ? 26 : 30) + 'px;color:' + pal.ink + ';margin:0;}' +
+      '.sc-src{font-family:"IBM Plex Sans Arabic",sans-serif;font-size:' + (ratio === '9:16' ? 18 : 21) + 'px;color:' + pal.soft + ';margin:10px 0 0;letter-spacing:.02em;}';
+  }
+
+  var CORNER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" class="sc-corner" viewBox="0 0 54 54" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
+    '<path d="M1 53V22C1 10 10 1 22 1h31"/><path d="M7 53V23C7 13 13 7 23 7h30" stroke-opacity=".55"/>' +
+    '<path d="M1 53c0-5.6 2.6-8.6 6.4-8.6 3 0 5 2 5 4.4 0 2-1.6 3.4-3.4 3.4" stroke-opacity=".85"/></svg>';
+
+  function cardHtml(o) {
+    var corners = ['tl', 'tr', 'bl', 'br'].map(function (k) {
+      return CORNER_SVG.replace('class="sc-corner"', 'class="sc-corner sc-corner--' + k + '"');
+    }).join('');
+    return '<div class="sc-card">' +
+      '<div class="sc-wash"></div>' +
+      '<div class="sc-frame"></div><div class="sc-frame2"></div>' + corners +
+      '<div class="sc-top"><i></i><span class="sc-brand">القرآن الكريم</span><i></i></div>' +
+      '<div class="sc-bead"></div>' +
+      '<div class="sc-body"><p class="sc-ayah" style="font-size:' + o.size + 'px">' + o.text +
+      '<span class="sc-rose">' + o.num + '</span></p></div>' +
+      '<div class="sc-foot"><i></i><p class="sc-ref">' + o.ref + '</p><p class="sc-src">مصحف · تفسير · تلاوة</p></div>' +
+      '</div>';
+  }
+
+  function ensureShareStyle(css) {
+    var id = 'shareCardStyle';
+    var el = document.getElementById(id);
+    if (!el) {
+      el = document.createElement('style');
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    el.textContent = css;
+  }
+
   async function renderShare(canvas, opt) {
     var s = opt.s, a = opt.a, ratio = opt.ratio || '1:1', theme = opt.theme || 'ivory';
     var surah = await getSurah(s);
@@ -761,162 +847,60 @@ window.Q = (function () {
     var H = ratio === '9:16' ? 1920 : 1440;
     canvas.width = W; canvas.height = H;
     var ctx = canvas.getContext('2d');
-
-    if (document.fonts && document.fonts.load) {
-      try {
-        await Promise.all([
-          document.fonts.load('400 60px "Amiri Quran"'),
-          document.fonts.load('400 40px "Amiri Quran"'),
-          document.fonts.load('400 30px "Noto Naskh Arabic"'),
-          document.fonts.load('400 24px "IBM Plex Sans Arabic"')
-        ]);
-      } catch (e) {}
-    }
-
     ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
 
-    // frames
-    var m1 = ratio === '9:16' ? 44 : 46;
-    ctx.strokeStyle = pal.brass; ctx.lineWidth = 2;
-    ctx.strokeRect(m1, m1, W - m1 * 2, H - m1 * 2);
-    var m2 = m1 + 14;
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
-    ctx.strokeRect(m2, m2, W - m2 * 2, H - m2 * 2);
-    // corner leaves, drawn and tucked into the frame corners
-    leaf(ctx, m2, m2, 1, 1, pal.brass);
-    leaf(ctx, W - m2, m2, -1, 1, pal.brass);
-    leaf(ctx, m2, H - m2, 1, -1, pal.brass);
-    leaf(ctx, W - m2, H - m2, -1, -1, pal.brass);
+    var css = shareCss(pal, W, H, ratio);
+    ensureShareStyle(css);
 
-    // printed-mushaf corner flourishes, tucked inside the frames
-    var arcR = ratio === '9:16' ? 34 : 36;
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5;
-    [[m2, m2, 1, 1], [W - m2, m2, -1, 1], [m2, H - m2, 1, -1], [W - m2, H - m2, -1, -1]]
-      .forEach(function (c) {
-        ctx.beginPath();
-        ctx.moveTo(c[0] + c[2] * arcR, c[1]);
-        ctx.quadraticCurveTo(c[0] + c[2] * arcR * .22, c[1] + c[3] * arcR * .22, c[0], c[1] + c[3] * arcR);
-        ctx.stroke();
+    // measure and fit in a hidden node that carries the same styles
+    var holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none;';
+    document.body.appendChild(holder);
+    var cap = ratio === '9:16' ? 96 : 112;
+    var size = cap;
+    // the largest size whose paragraph still fits the body, found by stepping down
+    for (var pass = 0; pass < 32; pass++) {
+      holder.innerHTML = cardHtml({
+        size: size, text: esc(verse.text), num: ar(a),
+        ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
       });
-
-    var pad = m2 + 60;
-    var innerW = W - pad * 2;
-    ctx.textAlign = 'center';
-    ctx.direction = 'rtl';
-
-    // header mark
-    var topY = ratio === '9:16' ? 150 : 140;
-    ctx.fillStyle = pal.brass;
-    ctx.font = '400 34px "Amiri Quran", serif';
-    ctx.fillText('القرآن الكريم', W / 2, topY);
-    var hw = ctx.measureText('القرآن الكريم').width;
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - hw / 2 - 40, topY - 11); ctx.lineTo(W / 2 - hw / 2 - 100, topY - 11);
-    ctx.moveTo(W / 2 + hw / 2 + 40, topY - 11); ctx.lineTo(W / 2 + hw / 2 + 100, topY - 11);
-    ctx.stroke();
-    leafMark(ctx, W / 2, topY + 27, 15, pal.brass);
-
-    // footer block heights
-    var showTafsir = !!opt.tafsir;
-    var tafsirText = '';
-    if (showTafsir) {
-      var src = surah.tafsirs[state.settings.tafsir] || surah.tafsirs.muyassar;
-      var g = src[verse[state.settings.tafsir === 'saadi' ? 'ts' : 'tm']];
-      tafsirText = g ? stripTags(g.text) : '';
+      var body = holder.querySelector('.sc-body');
+      var ayah = holder.querySelector('.sc-ayah');
+      var availH = body.clientHeight - (ratio === '9:16' ? 26 : 30);
+      var needH = Math.ceil(ayah.getBoundingClientRect().height);
+      if (needH <= availH) break;
+      size -= 3;
+      if (size <= 40) { size = 40; break; }
     }
-    var footY = H - (ratio === '9:16' ? 190 : 170);
-    var textTop = topY + 70;
-    var textBottom = footY - (showTafsir ? 190 : 70);
+    var html = cardHtml({
+      size: size, text: esc(verse.text), num: ar(a),
+      ref: 'سورة ' + esc(surahName(s)) + ' · الآية ' + ar(a)
+    });
+    holder.remove();
 
-    // ayah text: auto-fit
-    var sizes = ratio === '9:16'
-      ? [176, 156, 138, 122, 108, 96, 88, 82, 76, 70, 64, 58, 52, 46, 40, 34, 30]
-      : [150, 134, 120, 108, 96, 88, 82, 77, 72, 68, 64, 60, 56, 52, 48, 44, 40, 36, 32];
-    var avail = textBottom - textTop;
-    var chosen = null, fallback = null;
-    for (var i = 0; i < sizes.length; i++) {
-      ctx.font = '400 ' + sizes[i] + 'px "Amiri Quran", serif';
-      var lines = wrapLines(ctx, verse.text, innerW);
-      var lh = sizes[i] * 1.95;
-      if (lines.length * lh > avail) continue;
-      var cand = { size: sizes[i], lines: lines, lh: lh };
-      if (!fallback) fallback = cand;
-      // prefer a size where the last line is not a lonely word or two
-      var widest = 0, last = 0;
-      for (var wi = 0; wi < lines.length; wi++) {
-        var w = ctx.measureText(lines[wi]).width;
-        if (w > widest) widest = w;
-      }
-      last = ctx.measureText(lines[lines.length - 1]).width;
-      if (lines.length === 1 || last >= widest * 0.5) { chosen = cand; break; }
+    var fonts = await shareFonts();
+    var fontCss = '@font-face{font-family:"Amiri Quran";font-weight:400;src:url(data:font/woff2;base64,' + fonts[0] + ') format("woff2");}' +
+      '@font-face{font-family:"IBM Plex Sans Arabic";font-weight:400;src:url(data:font/woff2;base64,' + fonts[1] + ') format("woff2");}' +
+      '@font-face{font-family:"IBM Plex Sans Arabic";font-weight:600;src:url(data:font/woff2;base64,' + fonts[2] + ') format("woff2");}';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
+      '<style>' + fontCss + css + '</style>' +
+      '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' +
+      '<div xmlns="http://www.w3.org/1999/xhtml">' + html + '</div></foreignObject></svg>';
+
+    var img = new Image();
+    img.decoding = 'sync';
+    await new Promise(function (resolve, reject) {
+      img.onload = resolve;
+      img.onerror = function () { reject(new Error('svg')); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }).catch(function () { return null; });
+    if (img.complete && img.naturalWidth) {
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(img, 0, 0, W, H);
     }
-    if (!chosen) chosen = fallback;
-    if (!chosen) {
-      ctx.font = '400 30px "Amiri Quran", serif';
-      chosen = { size: 30, lines: wrapLines(ctx, verse.text, innerW), lh: 30 * 1.95 };
-    }
-
-    var blockH = chosen.lines.length * chosen.lh;
-    var startY = textTop + Math.max(0, (textBottom - textTop - blockH) / 2) + chosen.size;
-    ctx.fillStyle = pal.ink;
-    ctx.font = '400 ' + chosen.size + 'px "Amiri Quran", serif';
-    ctx.textAlign = 'center';
-    for (var li = 0; li < chosen.lines.length; li++) {
-      ctx.fillText(chosen.lines[li], W / 2, startY + li * chosen.lh);
-    }
-
-    // rosette with the ayah number after the last line
-    var lastLine = chosen.lines[chosen.lines.length - 1];
-    var lw = ctx.measureText(lastLine).width;
-    var r = chosen.size * 0.52;
-    var cx = W / 2 - lw / 2 - r - 16;
-    var cy = startY + (chosen.lines.length - 1) * chosen.lh - chosen.size * 0.34;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = pal.brass; ctx.lineWidth = 2; ctx.stroke();
-    // the medal is two rings, as it is on the page — not a square turned on its corner
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = pal.brass;
-    ctx.font = '500 ' + Math.round(r * 0.95) + 'px "IBM Plex Sans Arabic", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(ar(a), cx, cy + 1);
-    ctx.textBaseline = 'alphabetic';
-
-    // optional tafsir
-    if (showTafsir && tafsirText) {
-      ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(W / 2 - 60, footY - 130); ctx.lineTo(W / 2 + 60, footY - 130); ctx.stroke();
-      ctx.fillStyle = pal.soft;
-      ctx.font = '400 25px "Noto Naskh Arabic", serif';
-      var tLines = wrapLines(ctx, tafsirText, innerW - 40).slice(0, 3);
-      for (var ti = 0; ti < tLines.length; ti++) {
-        var line = tLines[ti];
-        if (ti === 2 && tLines.length === 3) {
-          line = line.replace(/\s+\S*$/, '') + ' …';
-        }
-        ctx.fillText(line, W / 2, footY - 96 + ti * 38);
-      }
-    }
-
-    // footer: a hairline with a centred diamond, then surah + ayah
-    var fy = footY - 26;
-    ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - innerW / 2 + 40, fy); ctx.lineTo(W / 2 - 26, fy);
-    ctx.moveTo(W / 2 + 26, fy); ctx.lineTo(W / 2 + innerW / 2 - 40, fy);
-    ctx.stroke();
-    leafMark(ctx, W / 2, fy, 16, pal.brass);
-
-    ctx.fillStyle = pal.brass;
-    ctx.font = '400 30px "Noto Naskh Arabic", serif';
-    ctx.fillText('سورة ' + surahName(s) + ' · الآية ' + ar(a), W / 2, footY + 22);
-
-    // site mark
-    ctx.fillStyle = pal.soft;
-    ctx.font = '400 19px "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('مصحف · تفسير · تلاوة', W / 2, H - m2 - 34);
+    canvas.dataset.ready = '1';
   }
+
 
   /* ---------------- motion ---------------- */
 
