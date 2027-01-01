@@ -601,6 +601,12 @@ window.Q = (function () {
     }
   }
 
+  // A percentage is written the way Arabic writes it: the digits first in the
+  // logical order, then the sign. In a right-to-left line the sign therefore
+  // lands to the left of the digits, which is the order an Arabic reader
+  // expects; forcing a left-to-right isolate would put the sign first instead.
+  function pct(n) { return ar(n) + '٪'; }
+
   function reciterLabel() {
     return reciterDef(state.settings.reciter).label;
   }
@@ -1157,7 +1163,7 @@ window.Q = (function () {
     icons: I, toast: toast, openSheet: openSheet, closeSheet: closeSheet, binDrop: binDrop,
     audio: audio, ayahText: ayahText, copyAyah: copyAyah, renderShare: renderShare,
     observeReveal: observeReveal, reciterLabel: reciterLabel, reciters: RECITERS, reciterDef: reciterDef,
-    helpOn: helpOn, findHelp: findHelp, setHelp: setHelp,
+    helpOn: helpOn, findHelp: findHelp, setHelp: setHelp, pct: pct,
     khatmaPlan: khatmaPlan, khatmaSet: khatmaSet, khatmaState: khatmaState, KHATMA_DAYS: KHATMA_DAYS,
     motionOK: motionOK, fresh: fresh, countUp: countUp, bindCounts: bindCounts,
     stagger: stagger, ornamentPing: ornamentPing, PING: PING, rosette: rosette, inkPulse: inkPulse,

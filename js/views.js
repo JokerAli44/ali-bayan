@@ -279,7 +279,7 @@ window.App = window.App || {};
       '<a class="stats__c" href="#/saved?tab=notes"><b class="stats__n" data-count="' + notesN + '">' + ar(0) + '</b>' +
       '<span class="stats__l">ملاحظة تدبّر</span></a>' +
       '<a class="stats__c" href="' + (last ? '#/s/' + last.s + '/' + last.a : '#/s/1') + '">' +
-      '<b class="stats__n">' + ar(khatma) + '٪</b><span class="stats__l">من الختمة</span></a>' +
+      '<b class="stats__n">' + Q.pct(khatma) + '</b><span class="stats__l">من الختمة</span></a>' +
       '</div>';
 
     var kp = Q.khatmaPlan ? Q.khatmaPlan() : null;
@@ -292,7 +292,7 @@ window.App = window.App || {};
         '<p class="khatma__range">من <b>سورة ' + esc(Q.surahName(kp.from.s)) + '</b> · الآية ' + ar(kp.from.a) +
         ' <span>إلى</span> <b>سورة ' + esc(Q.surahName(kp.to.s)) + '</b> · الآية ' + ar(kp.to.a) + '</p>' +
         '<div class="khatma__bar"><i style="width:' + kp.pct + '%"></i></div>' +
-        '<div class="khatma__foot"><span>' + ar(kp.pct) + '٪ من الختمة · ' + ar(kp.perDay) + ' آية كل يوم</span>' +
+        '<div class="khatma__foot"><span>' + Q.pct(kp.pct) + ' من الختمة · ' + ar(kp.perDay) + ' آية كل يوم</span>' +
         '<a class="btn btn--sm btn--primary" href="#/s/' + kp.from.s + '/' + kp.from.a + '">اقرأ الورد</a></div>' +
         '</div></section>'
       : '';
@@ -632,9 +632,9 @@ window.App = window.App || {};
       '<span class="set-state" data-on="' + (String(s.frame) !== '0' ? '1' : '0') + '">' + (String(s.frame) !== '0' ? 'مفعّل' : 'مغلق') + '</span>' +
       '<button class="switch" type="button" role="switch" data-set-frame aria-checked="' + (String(s.frame) !== '0') + '" aria-label="إطار الصفحة"><span class="switch__tick" aria-hidden="true"></span></button></div>' +
 
-      '<div class="set-row"><div class="set-row__t"><b>حجم خط المصحف</b><small>بين ٨٥٪ و١٥٠٪</small></div>' +
+      '<div class="set-row"><div class="set-row__t"><b>حجم خط المصحف</b><small>بين ٨٥٪ و ١٥٠٪</small></div>' +
       '<div class="stepper" dir="ltr"><button type="button" data-size="-1" aria-label="تصغير">A−</button>' +
-      '<span>' + ar(Math.round(s.size * 100)) + '٪</span>' +
+      '<span>' + Q.pct(Math.round(s.size * 100)) + '</span>' +
       '<button type="button" data-size="1" aria-label="تكبير">A+</button></div></div>' +
       '<div class="set-row"><div class="set-row__t"><b>رسم النص</b><small>' + esc(Q.styleInfo(s.style).note) + '</small></div>' +
       '<select data-style aria-label="رسم النص">' +
@@ -709,7 +709,7 @@ window.App = window.App || {};
       b.addEventListener('click', function () {
         Q.stepSize(Number(b.dataset.size));
         $$('.stepper span', document).forEach(function (x) {
-          x.textContent = ar(Math.round(Q.state.settings.size * 100)) + '٪';
+          x.textContent = Q.pct(Math.round(Q.state.settings.size * 100));
         });
       });
     });
