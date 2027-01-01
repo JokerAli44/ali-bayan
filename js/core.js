@@ -463,6 +463,8 @@ window.Q = (function () {
       return 'https://everyayah.com/data/' + r.dir + '/' + pad3(s) + pad3(a) + '.mp3';
     },
     play: function (s, a) {
+      var bar0 = document.getElementById('pProg');
+      if (bar0) bar0.style.width = '0%';
       audio.cur = { s: s, a: a };
       audioEl.src = audio.url(s, a);
       var p = audioEl.play();
@@ -623,6 +625,13 @@ window.Q = (function () {
     }
     audio.playing = false;
     audio.render();
+  });
+  // the rule above the player tracks the voice inside the current ayah
+  audioEl.addEventListener('timeupdate', function () {
+    var bar = document.getElementById('pProg');
+    if (!bar) return;
+    var d = audioEl.duration;
+    bar.style.width = (d && isFinite(d)) ? Math.min(100, (audioEl.currentTime / d) * 100).toFixed(2) + '%' : '0%';
   });
   audioEl.addEventListener('pause', function () { audio.playing = false; audio.render(); });
   audioEl.addEventListener('play', function () { audio.playing = true; audio.render(); });

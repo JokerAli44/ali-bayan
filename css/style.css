@@ -3282,3 +3282,13 @@ img, svg, canvas, video, table { max-width: 100%; }
 .khatma__bar i { display: block; height: 100%; background: linear-gradient(to left, var(--brass-400), var(--brass-600)); transition: width 600ms var(--ease); }
 .khatma__foot { display: flex; align-items: center; gap: 10px; margin-top: 11px; font-family: var(--f-ui); font-size: .68rem; color: var(--text-soft); flex-wrap: wrap; }
 .khatma__foot .btn { margin-inline-start: auto; }
+
+/* --- 13. the player's brass rule: where the voice is inside the ayah --- */
+.player__rule { height: 2px; background: rgba(197, 164, 92, .18); overflow: hidden; }
+.player__rule i {
+  display: block; height: 100%; width: 0;
+  background: linear-gradient(to left, var(--brass-300), var(--brass-500));
+  transition: width 220ms linear;
+}
+.player.is-on .player__rule i { box-shadow: 0 0 6px rgba(220, 197, 150, .45); }
+@media (prefers-reduced-motion: reduce) { .player__rule i { transition: none; } }
