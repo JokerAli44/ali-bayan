@@ -3537,12 +3537,12 @@ img, svg, canvas, video, table { max-width: 100%; }
 .mpage__juz, .mpage__hizb { font-family: var(--f-ui); font-size: .6rem; letter-spacing: .12em; color: var(--brass-700); white-space: nowrap; }
 [data-mode="dark"] .mpage__juz, [data-mode="dark"] .mpage__hizb { color: var(--brass-300); }
 .mpage__rule { flex: 1; height: 1px; background: var(--line-strong); opacity: .6; }
-.mpage__surah { text-align: center; margin: 6px 0 10px; }
-.mpage__surah h2 { font-family: var(--f-title); font-size: 1.05rem; margin: 4px 0 2px; color: var(--text); }
+.mpage__surah { text-align: center; margin: 2px 0 6px; }
+.mpage__surah h2 { font-family: var(--f-title); font-size: .98rem; margin: 2px 0 1px; color: var(--text); }
 .mpage__surah p { font-family: var(--f-ui); font-size: .6rem; color: var(--text-soft); margin: 0; }
 .mpage__orn { display: block; color: var(--brass); opacity: .8; }
 .mpage__orn svg { max-width: 190px; height: auto; }
-.mpage__bism { text-align: center; font-family: var(--f-quran); font-size: calc(var(--q-size) * var(--q-scale) * .86); color: var(--text); margin: 2px 0 10px; }
+.mpage__bism { text-align: center; font-family: var(--f-quran); font-size: calc(var(--q-size) * var(--q-scale) * .8); color: var(--text); margin: 0 0 6px; }
 .mpage__cont { text-align: center; font-family: var(--f-ui); font-size: .58rem; color: var(--text-soft); margin: 10px 0 6px; }
 .mpage__ayat {
   font-family: var(--f-quran); font-size: calc(var(--q-size) * var(--q-scale) * .92);

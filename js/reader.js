@@ -849,6 +849,7 @@ window.App = window.App || {};
     } catch (e) {}
 
     var hizb = Math.floor((juzNo - 1) / 2) + 1;
+    var pageAyahs = segs.reduce(function (n, g) { return n + g.verses.length; }, 0);
 
     function ayahSpan(s, a, v) {
       var words = (v.text || '').split(' ');
@@ -866,7 +867,7 @@ window.App = window.App || {};
       var head = opens
         ? '<div class="mpage__surah"><span class="mpage__orn" aria-hidden="true">' + A.ORN.replace(/^<[^>]+>|<\/[^>]+>$/g, '') + '</span>' +
           '<h2>سورة ' + esc(sg.meta.name) + '</h2>' +
-          '<p>' + esc(sg.meta.place) + ' · ' + ar(sg.meta.verses) + ' آية</p></div>' +
+          '<p>' + esc(sg.meta.place) + ' · ' + ar(sg.meta.verses) + ' آية في السورة</p></div>' +
           (sg.meta.bismillahPre ? '<p class="mpage__bism">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>' : '')
         : '<p class="mpage__cont">سورة ' + esc(sg.meta.name) + ' — تكمّل</p>';
       var txt = sg.verses.map(function (x) { return ayahSpan(sg.s, x.a, x.v); }).join(' ');
@@ -905,7 +906,7 @@ window.App = window.App || {};
       '<div class="mpage-wrap">' +
       '<div class="mpage" id="mpage">' +
       '<header class="mpage__head"><span class="mpage__juz">الجزء ' + ar(juzNo) + '</span>' +
-      '<i class="mpage__rule"></i><span class="mpage__hizb">الحزب ' + ar(hizb) + '</span></header>' +
+      '<i class="mpage__rule"></i><span class="mpage__hizb">' + ar(pageAyahs) + ' آية في الصفحة</span></header>' +
       body +
       '<footer class="mpage__foot"><span class="mpage__no">' + ar(n) + '</span></footer>' +
       '</div>' +
@@ -918,6 +919,41 @@ window.App = window.App || {};
 
     A.bindCommon(main);
     var mpage = document.getElementById('mpage');
+
+    function fillLeaf() {
+      var body = mpage.querySelector('.mpage__ayat');
+      if (!body) return;
+      var target = Math.max(380, window.innerHeight - 250);
+      mpage.style.minHeight = '';
+      body.style.lineHeight = '';
+      body.style.fontSize = '';
+      var base = parseFloat(getComputedStyle(body).fontSize) || 20;
+      var fs = base, guard = 0;
+      // a full leaf holds what it holds: the type gives way a little before the
+      // page is allowed to spill past the screen
+      while (mpage.getBoundingClientRect().height > target + 6 && fs > base * 0.8 && guard++ < 8) {
+        fs *= 0.94;
+        body.style.fontSize = fs.toFixed(2) + 'px';
+        body.style.lineHeight = '';
+      }
+      var lh0 = parseFloat(getComputedStyle(body).lineHeight) || (fs * 2);
+      var lh = lh0;
+      for (var i = 0; i < 4; i++) {
+        var h = mpage.getBoundingClientRect().height;
+        if (Math.abs(h - target) < 8) break;
+        lh = Math.max(lh0, Math.min(lh0 * 2.0, lh * (target / h)));
+        body.style.lineHeight = lh.toFixed(2) + 'px';
+      }
+      var over = mpage.getBoundingClientRect().height - target;
+      if (over > 8) {
+        lh = Math.max(lh0, lh * (target / (target + over)));
+        body.style.lineHeight = lh.toFixed(2) + 'px';
+      }
+      mpage.style.minHeight = target + 'px';
+    }
+    fillLeaf();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fillLeaf).catch(function () {});
+    window.addEventListener('resize', fillLeaf);
 
     main.addEventListener('click', function (e) {
       var mark = e.target.closest('.amark');

@@ -490,11 +490,18 @@ window.Q = (function () {
       if (r.islamic) return 'https://cdn.islamic.network/quran/audio/128/' + r.islamic + '/' + (offset(s) + a) + '.mp3';
       return 'https://everyayah.com/data/' + r.dir + '/' + pad3(s) + pad3(a) + '.mp3';
     },
-    play: function (s, a) {
+    repeatLeft: 0,
+    gapTimer: null,
+    applyRate: function () {
+      try { audioEl.playbackRate = Number(state.settings.speed) || 1; } catch (e) {}
+    },
+    play: function (s, a, again) {
       var bar0 = document.getElementById('pProg');
       if (bar0) bar0.style.width = '0%';
       audio.cur = { s: s, a: a };
+      if (!again) audio.repeatLeft = Math.max(0, (Number(state.settings.repeat) || 1) - 1);
       audioEl.src = audio.url(s, a);
+      audio.applyRate();
       var p = audioEl.play();
       if (p && p.catch) p.catch(function () { toast('تعذّر تشغيل التلاوة. اتأكد من الاتصال.'); });
       audio.playing = true;
@@ -761,17 +768,31 @@ window.Q = (function () {
   }
   audioEl.addEventListener('ended', function () {
     if (!audio.cur) return;
-    var m = surahMeta(audio.cur.s);
-    if (audio.cur.a < m.verses) { audio.play(audio.cur.s, audio.cur.a + 1); return; }
-    // the recitation rolls on into the next surah, the way a recording would
-    if (audio.cur.s < 114) {
-      var ns = audio.cur.s + 1;
-      audio.play(ns, 1);
-      if (window.App && window.App.audioFollow) window.App.audioFollow(ns);
+    var gapMs = Math.max(0, Number(state.settings.gap) || 0) * 1000;
+    clearTimeout(audio.gapTimer);
+    function advance() {
+      if (!audio.cur) return;
+      var m = surahMeta(audio.cur.s);
+      if (audio.cur.a < m.verses) { audio.play(audio.cur.s, audio.cur.a + 1); return; }
+      // the recitation rolls on into the next surah, the way a recording would
+      if (audio.cur.s < 114) {
+        var ns = audio.cur.s + 1;
+        audio.play(ns, 1);
+        if (window.App && window.App.audioFollow) window.App.audioFollow(ns);
+        return;
+      }
+      audio.playing = false;
+      audio.render();
+    }
+    // the ayah again, as many times as he asked, then the pause, then the next
+    if (audio.repeatLeft > 0) {
+      audio.repeatLeft--;
+      var cur = { s: audio.cur.s, a: audio.cur.a };
+      audio.gapTimer = setTimeout(function () { audio.play(cur.s, cur.a, true); }, gapMs);
       return;
     }
-    audio.playing = false;
-    audio.render();
+    if (gapMs) audio.gapTimer = setTimeout(advance, gapMs);
+    else advance();
   });
   // the rule above the player tracks the voice inside the current ayah
   audioEl.addEventListener('timeupdate', function () {
