@@ -8,17 +8,23 @@
   var barCfg = { home: true };
 
   var TABS = [
-    { id: 'home', href: '#/', label: 'الرئيسية' },
-    { id: 'index', href: '#/index', label: 'المصحف' },
-    { id: 'saved', href: '#/saved', label: 'المحفوظات' },
-    { id: 'settings', href: '#/settings', label: 'الإعدادات' }
+    { id: 'home', href: '#/', label: 'الرئيسية', note: 'البداية', icon: 'fihrist' },
+    { id: 'index', href: '#/index', label: 'المصحف', note: 'اقرأ', icon: 'book' },
+    { id: 'saved', href: '#/saved', label: 'المحفوظات', note: 'لك', icon: 'bookmark' },
+    { id: 'settings', href: '#/settings', label: 'الإعدادات', note: 'اضبط', icon: 'gear' }
   ];
   var activeTab = 'home';
 
+  // the bar is a printed register: one cell per section, an icon and a word
+  // for each, and a brass bead that points at the cell he is standing in
   function tabLinks(active) {
     return TABS.map(function (it) {
-      return '<a href="' + it.href + '"' + (it.id === active ? ' aria-current="page"' : '') + '>' +
-        '<span>' + it.label + '</span></a>';
+      return '<a class="tab" href="' + it.href + '"' + (it.id === active ? ' aria-current="page"' : '') +
+        ' aria-label="' + esc(it.label) + '">' +
+        '<i class="tab__bead" aria-hidden="true"></i>' +
+        '<span class="tab__ic" aria-hidden="true">' + (Q.icons[it.icon] || '') + '</span>' +
+        '<span class="tab__lb">' + esc(it.label) + '</span>' +
+        '</a>';
     }).join('');
   }
   function navLinks(active) {
@@ -163,6 +169,18 @@
   A.route();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
+    // a shipped fix must never sit invisible on the phone: the worker checks
+    // for a new build on every open, and when it takes over the page reloads
+    // once, by itself, so what he sees is the build that was shipped
+    var hadWorker = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadWorker || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      if (reg && reg.update) reg.update().catch(function () {});
+    }).catch(function () {});
   }
 })(window.App);

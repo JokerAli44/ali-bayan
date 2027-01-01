@@ -219,28 +219,48 @@ a:hover { text-decoration: none; }
 
 /* ---------------- tabs ---------------- */
 
+/* the tab bar is a drawn register that floats clear of the page edge: a card
+   with its own hairline, one cell per section, and a brass bead above the
+   cell he is standing in */
 .tabs {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 45;
-  background: var(--surface);
-  border-top: 1px solid var(--line-strong);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding: 0 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: transparent; border: 0; pointer-events: none;
 }
 .tabs__in {
   max-width: var(--maxw); margin: 0 auto;
   display: grid; grid-template-columns: repeat(4, 1fr);
   height: var(--tabs-h);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  box-shadow: var(--sh-2);
+  position: relative; overflow: hidden; pointer-events: auto;
 }
-.tabs a {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3px; color: var(--text-soft); font-size: .66rem; letter-spacing: .01em;
-  position: relative; transition: color var(--dur) var(--ease);
+.tabs__in::before {
+  content: ''; position: absolute; inset: 3px; border: 1px solid var(--line);
+  border-radius: 3px; opacity: .55; pointer-events: none;
 }
-.tabs a svg { width: 21px; height: 21px; }
-.tabs a[aria-current="page"] { color: var(--accent); }
-.tabs a[aria-current="page"]::before {
-  content: ''; position: absolute; top: 0; width: 26px; height: 2px;
-  background: var(--brass); border-radius: 0 0 2px 2px;
+.tabs .tab {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; color: var(--text-soft); font-family: var(--f-ui);
+  font-size: .64rem; letter-spacing: .02em;
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
+.tabs .tab + .tab::before {
+  content: ''; position: absolute; inset-inline-start: 0; top: 24%; bottom: 24%;
+  width: 1px; background: var(--line); opacity: .7;
+}
+.tabs .tab__ic { display: grid; place-items: center; }
+.tabs .tab__ic svg { width: 20px; height: 20px; }
+.tabs .tab__bead {
+  position: absolute; top: 0; width: 7px; height: 7px; background: var(--brass);
+  transform: rotate(45deg) translateY(-3px); opacity: 0; transition: opacity var(--dur) var(--ease);
+}
+.tabs .tab[aria-current="page"] { color: var(--brass-700); background: var(--mark); }
+[data-mode="dark"] .tabs .tab[aria-current="page"] { color: var(--brass-300); }
+.tabs .tab[aria-current="page"] .tab__bead { opacity: 1; }
+.tabs .tab[aria-current="page"] .tab__lb { font-weight: 600; }
 
 /* ---------------- primitives ---------------- */
 

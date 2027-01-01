@@ -1,6 +1,6 @@
 /* service worker — the shell and the Quran data work offline; the app itself
    always tries the network first so a fix reaches the phone on the next visit */
-const CACHE = 'quran-v59';
+const CACHE = 'quran-v60';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
@@ -43,8 +43,10 @@ self.addEventListener('fetch', (e) => {
 
   const fresh = req.mode === 'navigate' || /\.(?:html|css|js|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
   if (fresh) {
+    // never let the browser's own http cache hide a shipped fix: the shell is
+    // always fetched from the network, and only falls back to the cache offline
     e.respondWith(
-      fetch(req).then((res) => put(req, res)).catch(() =>
+      fetch(req, { cache: 'no-store' }).then((res) => put(req, res)).catch(() =>
         caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))
       )
     );
